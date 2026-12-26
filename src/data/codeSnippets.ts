@@ -1,6 +1,7 @@
 import type {
   CustomSpringOverride,
   PlaygroundBlock,
+  PlaygroundExportFormat,
   ResolvedRecipe,
 } from '../types/designSystem';
 import { computeDampingRatio } from '../engine/springMath';
@@ -8,10 +9,21 @@ import { CATALOG_ITEMS } from './catalog';
 import { LANGUAGES } from './languages';
 import { TRANSITIONS } from './transitions';
 
-function formatHexForCompose(hex: string): string {
-  const clean = hex.replace('#', '').toUpperCase();
-  if (clean.length === 6) return `0xFF${clean}`;
-  return '0xFF1F2534';
+function formatComposeSpring(custom?: CustomSpringOverride, fallback?: string): string {
+  if (!custom) return fallback ?? 'spring(dampingRatio = 0.7f, stiffness = 400f)';
+  const { zeta } = computeDampingRatio(custom.stiffness, custom.damping, custom.mass);
+  return `spring(dampingRatio = ${zeta.toFixed(2)}f, stiffness = ${custom.stiffness}f)`;
+}
+
+function formatSwiftUiSpring(custom?: CustomSpringOverride, fallback?: string): string {
+  if (!custom) return fallback ?? '.spring(response: 0.32, dampingFraction: 0.72)';
+  return `.interpolatingSpring(mass: ${custom.mass.toFixed(2)}, stiffness: ${custom.stiffness}, damping: ${custom.damping})`;
+}
+
+function formatGtkSpring(custom?: CustomSpringOverride, fallback?: string): string {
+  if (!custom) return fallback ?? 'adw_spring_params_new(0.85, 1.0, 420.0)';
+  const { zeta } = computeDampingRatio(custom.stiffness, custom.damping, custom.mass);
+  return `adw_spring_params_new(${zeta.toFixed(2)}, ${custom.mass.toFixed(2)}, ${custom.stiffness}.0)`;
 }
 
 export function generateCodeSnippets(
@@ -23,55 +35,37 @@ export function generateCodeSnippets(
   const { visual, motion, transition, customSpring } = recipe;
   const snappy = motion.physics.snappy;
 
-  const activeK = customSpring?.stiffness ?? (snappy.type === 'spring' ? snappy.stiffness : 400);
-  const activeC = customSpring?.damping ?? (snappy.type === 'spring' ? snappy.damping : 30);
-  const activeM = customSpring?.mass ?? (snappy.type === 'spring' ? snappy.mass : 1);
-  const zetaInfo = computeDampingRatio(activeK, activeC, activeM);
+  const composeMotionRef = formatComposeSpring(customSpring, motion.nativeRefs.compose);
+  const swiftUiMotionRef = formatSwiftUiSpring(customSpring, motion.nativeRefs.swiftui);
+  const gtkMotionRef = formatGtkSpring(customSpring, motion.nativeRefs.gtk4);
 
-  const composeMotionRef = customSpring
-    ? `spring(dampingRatio = ${zetaInfo.zeta.toFixed(2)}f, stiffness = ${activeK}f)`
-    : motion.nativeRefs.compose;
-
-  const swiftuiMotionRef = customSpring
-    ? `.interpolatingSpring(mass: ${activeM.toFixed(1)}, stiffness: ${activeK}, damping: ${activeC})`
-    : motion.nativeRefs.swiftui;
-
-  const gtk4MotionRef = customSpring
-    ? `adw_spring_params_new(${zetaInfo.zeta.toFixed(2)}, ${activeM.toFixed(1)}, ${activeK}.0)`
-    : motion.nativeRefs.gtk4;
-
-  const framerTransitionStr = customSpring
-    ? `{ type: "spring", stiffness: ${customSpring.stiffness}, damping: ${customSpring.damping}, mass: ${customSpring.mass} }`
-    : snappy.type === 'spring'
-    ? `{ type: "spring", stiffness: ${snappy.stiffness}, damping: ${snappy.damping}, mass: ${snappy.mass} }`
-    : `{ type: "tween", duration: ${snappy.duration}, ease: ${JSON.stringify(snappy.ease)} }`;
-
-  const motionLabel = customSpring
-    ? `${motion.name} (Tuned: k=${activeK}, c=${activeC}, m=${activeM.toFixed(1)}, ζ=${zetaInfo.zeta.toFixed(2)})`
-    : motion.name;
+  const framerTransitionStr =
+    snappy.type === 'spring'
+      ? `{ type: "spring", stiffness: ${snappy.stiffness}, damping: ${snappy.damping}, mass: ${snappy.mass} }`
+      : `{ type: "tween", duration: ${snappy.duration}, ease: ${JSON.stringify(snappy.ease)} }`;
 
   const compose = `// ${compName}
-// Visual: ${visual.name} | Motion: ${motionLabel} | Transition: ${transition.label}
+// Visual: ${visual.name} | Motion: ${motion.name}${customSpring ? ' (Custom Tuned)' : ''} | Transition: ${transition.label}
 val motionSpec = ${composeMotionRef}
 val cornerRadius = ${visual.tokens.radius}.dp
 
 Surface(
     shape = RoundedCornerShape(cornerRadius),
-    color = Color(${formatHexForCompose(visual.tokens.surfaceElevated)}),
-    border = BorderStroke(${visual.tokens.borderWidth}.dp, Color(${formatHexForCompose(visual.tokens.surfaceBorder)}))
+    color = Color(0xFF${visual.tokens.surfaceElevated.replace('#', '').toUpperCase()}),
+    border = BorderStroke(${visual.tokens.borderWidth}.dp, Color(0xFF${visual.tokens.surfaceBorder.replace('#', '').toUpperCase()}))
 ) {
     // Animate state & ${transition.label} transition using motionSpec
     AnimatedContent(targetState = active, transitionSpec = {
         fadeIn(motionSpec) togetherWith fadeOut(motionSpec)
     }) { state ->
-        Text("${compName}", color = Color(${formatHexForCompose(visual.tokens.surfaceText)}))
+        Text("${compName}", color = Color(0xFF${visual.tokens.surfaceText.replace('#', '').toUpperCase()}))
     }
 }`;
 
   const swiftui = `// ${compName}
-// Visual: ${visual.name} | Motion: ${motionLabel} | Transition: ${transition.label}
+// Visual: ${visual.name} | Motion: ${motion.name}${customSpring ? ' (Custom Tuned)' : ''} | Transition: ${transition.label}
 Button("${compName}") {
-    withAnimation(${swiftuiMotionRef}) {
+    withAnimation(${swiftUiMotionRef}) {
         isActive.toggle()
     }
 }
@@ -81,8 +75,8 @@ Button("${compName}") {
 .clipShape(RoundedRectangle(cornerRadius: ${visual.tokens.radius}, style: .continuous))`;
 
   const gtk4 = `// ${compName} (GTK4 / Libadwaita)
-// Visual: ${visual.name} | Motion: ${motionLabel} | Transition: ${transition.label}
-AdwSpringParams *params = ${gtk4MotionRef};
+// Visual: ${visual.name} | Motion: ${motion.name}${customSpring ? ' (Custom Tuned)' : ''} | Transition: ${transition.label}
+AdwSpringParams *params = ${gtkMotionRef};
 AdwAnimation *anim = adw_spring_animation_new(
     GTK_WIDGET(target), 0.0, 1.0, params,
     adw_callback_animation_target_new(on_frame, NULL, NULL)
@@ -90,7 +84,7 @@ AdwAnimation *anim = adw_spring_animation_new(
 adw_animation_play(anim);`;
 
   const web = `// ${compName} (React + framer-motion)
-// Visual: ${visual.name} | Motion: ${motionLabel} | Transition: ${transition.label}
+// Visual: ${visual.name} | Motion: ${motion.name}${customSpring ? ' (Custom Tuned)' : ''} | Transition: ${transition.label}
 import { motion } from "framer-motion";
 
 export function StyledElement() {
@@ -121,20 +115,24 @@ export function StyledElement() {
   return { compose, swiftui, gtk4, web };
 }
 
-export type PlaygroundExportPlatform = 'compose' | 'swiftui' | 'web' | 'json';
+function escapeStr(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
 
-export function generatePlaygroundCode(
+export function generatePlaygroundExport(
   blocks: PlaygroundBlock[],
-  platform: PlaygroundExportPlatform,
-  customSpring?: CustomSpringOverride
+  format: PlaygroundExportFormat,
+  screenName = 'AssembledScreen'
 ): string {
-  if (platform === 'json') {
+  const safeName = screenName.replace(/[^A-Za-z0-9]/g, '') || 'AssembledScreen';
+
+  if (format === 'json') {
     return JSON.stringify(
       {
         schema: 'motion-ui-studio/screen-v2',
+        screenName,
         exportedAt: '2026-12-26',
         count: blocks.length,
-        customSpring: customSpring ?? null,
         blocks: blocks.map((b) => ({
           type: b.type,
           label: b.label,
@@ -150,45 +148,56 @@ export function generatePlaygroundCode(
     );
   }
 
-  if (platform === 'compose') {
+  if (format === 'compose') {
     if (blocks.length === 0) {
       return '// Add blocks to the playground canvas to generate a Jetpack Compose screen.';
     }
-    const tunedHeader = customSpring
-      ? (() => {
-          const z = computeDampingRatio(customSpring.stiffness, customSpring.damping, customSpring.mass);
-          return `// Global Tuned Spring Override: k=${customSpring.stiffness}, c=${customSpring.damping}, m=${customSpring.mass.toFixed(1)}, ζ=${z.zeta.toFixed(2)}\n`;
-        })()
-      : '';
 
-    const rows = blocks
-      .map((b, idx) => {
+    const lines: string[] = [];
+    let i = 0;
+    while (i < blocks.length) {
+      const b = blocks[i];
+      const next = blocks[i + 1];
+      if (b.layoutWidth === 'half' && next?.layoutWidth === 'half') {
+        const pair = [b, next]
+          .map((item) => {
+            const visual = LANGUAGES[item.visualId];
+            const motion = item.motionId === 'match' ? visual : LANGUAGES[item.motionId];
+            const tr = TRANSITIONS[item.transitionId];
+            return `            // ${item.type} — ${visual.shortName} + ${motion.shortName} (${tr.label})
+            StudioBlock(
+                modifier = Modifier.weight(1f),
+                title = "${escapeStr(item.label)}",
+                cornerRadius = ${visual.tokens.radius}.dp,
+                containerColor = Color(0xFF${visual.tokens.surfaceElevated.replace('#', '').toUpperCase()}),
+                motionSpec = ${motion.nativeRefs.compose}
+            )`;
+          })
+          .join('\n');
+        lines.push(`        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+${pair}
+        }`);
+        i += 2;
+      } else {
         const visual = LANGUAGES[b.visualId];
         const motion = b.motionId === 'match' ? visual : LANGUAGES[b.motionId];
         const tr = TRANSITIONS[b.transitionId];
-        const widthWeight = b.layoutWidth === 'half' ? '0.5f' : '1f';
-        const motionRef = customSpring
-          ? (() => {
-              const z = computeDampingRatio(customSpring.stiffness, customSpring.damping, customSpring.mass);
-              return `spring(dampingRatio = ${z.zeta.toFixed(2)}f, stiffness = ${customSpring.stiffness}f)`;
-            })()
-          : motion.nativeRefs.compose;
-        return `    // ${idx + 1}. ${b.type} (${b.layoutWidth ?? 'full'}) — Visual: ${visual.shortName}, Motion: ${motion.shortName}, Transition: ${tr.label}
-    Surface(
-        modifier = Modifier.fillMaxWidth(${widthWeight}),
-        shape = RoundedCornerShape(${visual.tokens.radius}.dp),
-        color = Color(${formatHexForCompose(visual.tokens.surfaceElevated)}),
-        tonalElevation = 2.dp
-    ) {
+        lines.push(`        // ${i + 1}. ${b.type} — Visual: ${visual.shortName}, Motion: ${motion.shortName}, Transition: ${tr.label}
         StudioBlock(
-            title = "${b.label}",
-            motionSpec = ${motionRef}
-        )
-    }`;
-      })
-      .join('\n\n');
+            modifier = Modifier.fillMaxWidth(),
+            title = "${escapeStr(b.label)}",
+            cornerRadius = ${visual.tokens.radius}.dp,
+            containerColor = Color(0xFF${visual.tokens.surfaceElevated.replace('#', '').toUpperCase()}),
+            motionSpec = ${motion.nativeRefs.compose}
+        )`);
+        i += 1;
+      }
+    }
 
-    return `${tunedHeader}import androidx.compose.animation.core.spring
+    return `import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -198,53 +207,60 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun GeneratedScreen() {
+fun ${safeName}() {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-${rows}
+${lines.join('\n\n')}
     }
 }`;
   }
 
-  if (platform === 'swiftui') {
+  if (format === 'swiftui') {
     if (blocks.length === 0) {
       return '// Add blocks to the playground canvas to generate a SwiftUI screen.';
     }
-    const items = blocks
-      .map((b, idx) => {
+
+    const lines: string[] = [];
+    let i = 0;
+    while (i < blocks.length) {
+      const b = blocks[i];
+      const next = blocks[i + 1];
+      if (b.layoutWidth === 'half' && next?.layoutWidth === 'half') {
+        const pair = [b, next]
+          .map((item) => {
+            const visual = LANGUAGES[item.visualId];
+            const motion = item.motionId === 'match' ? visual : LANGUAGES[item.motionId];
+            return `                StudioBlockView(title: "${escapeStr(item.label)}", radius: ${visual.tokens.radius})
+                    .animation(${motion.nativeRefs.swiftui}, value: isActive)`;
+          })
+          .join('\n');
+        lines.push(`            HStack(spacing: 12) {
+${pair}
+            }`);
+        i += 2;
+      } else {
         const visual = LANGUAGES[b.visualId];
         const motion = b.motionId === 'match' ? visual : LANGUAGES[b.motionId];
-        const spec = motion.physics.snappy;
-        const k = customSpring?.stiffness ?? (spec.type === 'spring' ? spec.stiffness : 400);
-        const c = customSpring?.damping ?? (spec.type === 'spring' ? spec.damping : 30);
-        const m = customSpring?.mass ?? (spec.type === 'spring' ? spec.mass : 1);
-        const widthComment = b.layoutWidth === 'half' ? 'half-width column' : 'full-width';
-        return `            // ${idx + 1}. ${b.type} (${widthComment}) — ${visual.shortName} + ${motion.shortName}
-            Text("${b.label}")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(Color(hex: "${visual.tokens.surfaceElevated}"))
-                .clipShape(RoundedRectangle(cornerRadius: ${visual.tokens.radius}, style: .continuous))
-                .animation(.interpolatingSpring(mass: ${m.toFixed(1)}, stiffness: ${k}, damping: ${c}), value: isAnimating)`;
-      })
-      .join('\n\n');
+        const tr = TRANSITIONS[b.transitionId];
+        lines.push(`            // ${i + 1}. ${b.type} — ${visual.shortName} + ${motion.shortName} (${tr.label})
+            StudioBlockView(title: "${escapeStr(b.label)}", radius: ${visual.tokens.radius})
+                .animation(${motion.nativeRefs.swiftui}, value: isActive)`);
+        i += 1;
+      }
+    }
 
     return `import SwiftUI
 
-struct GeneratedScreen: View {
-    @State private var isAnimating = false
+struct ${safeName}: View {
+    @State private var isActive = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-${items}
-            }
-            .padding(16)
+        VStack(spacing: 12) {
+${lines.join('\n\n')}
         }
+        .padding(16)
     }
 }`;
   }
@@ -259,18 +275,22 @@ ${items}
       const motion = b.motionId === 'match' ? visual : LANGUAGES[b.motionId];
       const tr = TRANSITIONS[b.transitionId];
       const spec = motion.physics.snappy;
-      const trSpec = customSpring
-        ? `{ type: "spring", stiffness: ${customSpring.stiffness}, damping: ${customSpring.damping}, mass: ${customSpring.mass} }`
-        : spec.type === 'spring'
-        ? `{ type: "spring", stiffness: ${spec.stiffness}, damping: ${spec.damping}, mass: ${spec.mass} }`
-        : `{ type: "tween", duration: ${spec.duration}, ease: ${JSON.stringify(spec.ease)} }`;
+      const trSpec =
+        spec.type === 'spring'
+          ? `{ type: "spring", stiffness: ${spec.stiffness}, damping: ${spec.damping}, mass: ${spec.mass} }`
+          : `{ type: "tween", duration: ${spec.duration}, ease: ${JSON.stringify(spec.ease)} }`;
       const spanClass = b.layoutWidth === 'half' ? 'col-span-1' : 'col-span-2';
       return `      <motion.div
         className="${spanClass} p-3"
         initial={${JSON.stringify(tr.initial)}}
         animate={${JSON.stringify(tr.animate)}}
         transition={${trSpec}}
-        style={{ borderRadius: ${visual.tokens.radius}, border: "${visual.tokens.borderWidth}px ${visual.tokens.borderStyle} ${visual.tokens.surfaceBorder}" }}
+        style={{
+          borderRadius: ${visual.tokens.radius},
+          background: "${visual.tokens.surfaceElevated}",
+          border: "${visual.tokens.borderWidth}px ${visual.tokens.borderStyle} ${visual.tokens.surfaceBorder}",
+          color: "${visual.tokens.surfaceText}",
+        }}
       >
         {/* ${b.type}: ${b.label} (${visual.shortName} + ${motion.shortName}) */}
         ${b.label}
@@ -280,18 +300,11 @@ ${items}
 
   return `import { motion } from "framer-motion";
 
-export function GeneratedScreen() {
+export function ${safeName}() {
   return (
     <div className="grid grid-cols-2 gap-3 p-4">
 ${jsxBlocks}
     </div>
   );
 }`;
-}
-
-export function generatePlaygroundExport(
-  blocks: PlaygroundBlock[],
-  format: 'json' | 'compose' | 'web'
-): string {
-  return generatePlaygroundCode(blocks, format);
 }

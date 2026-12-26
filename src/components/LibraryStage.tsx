@@ -18,6 +18,7 @@ export interface RecipeState {
   visualId: LanguageId;
   motionId: MotionOverrideId;
   transitionId: TransitionId;
+  customSpring?: CustomSpringOverride;
 }
 
 interface LibraryStageProps {
@@ -28,10 +29,6 @@ interface LibraryStageProps {
   recipeB: RecipeState;
   onChangeA: (next: RecipeState) => void;
   onChangeB: (next: RecipeState) => void;
-  customSpringA?: CustomSpringOverride;
-  customSpringB?: CustomSpringOverride;
-  onCustomSpringChangeA?: (next: CustomSpringOverride | undefined) => void;
-  onCustomSpringChangeB?: (next: CustomSpringOverride | undefined) => void;
 }
 
 const RecipeControls: React.FC<{
@@ -40,6 +37,7 @@ const RecipeControls: React.FC<{
   onChange: (next: RecipeState) => void;
 }> = ({ label, state, onChange }) => {
   const isMixed = state.motionId !== 'match' && state.motionId !== state.visualId;
+  const isTuned = Boolean(state.customSpring);
 
   return (
     <div className="space-y-2.5">
@@ -51,17 +49,30 @@ const RecipeControls: React.FC<{
           >
             {label}
           </span>
-          {isMixed && (
-            <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium"
-              style={{
-                background: 'var(--sh-primary-container)',
-                color: 'var(--sh-on-primary-container)',
-              }}
-            >
-              <Sparkles className="h-2.5 w-2.5" /> Mixed Recipe
-            </span>
-          )}
+          <div className="flex items-center gap-1.5">
+            {isTuned && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium"
+                style={{
+                  background: 'rgba(56, 189, 248, 0.16)',
+                  color: '#38bdf8',
+                }}
+              >
+                Tuned Spring
+              </span>
+            )}
+            {isMixed && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium"
+                style={{
+                  background: 'var(--sh-primary-container)',
+                  color: 'var(--sh-on-primary-container)',
+                }}
+              >
+                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" /> Mixed Recipe
+              </span>
+            )}
+          </div>
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -94,7 +105,13 @@ const RecipeControls: React.FC<{
           </span>
           <select
             value={state.motionId}
-            onChange={(e) => onChange({ ...state, motionId: e.target.value as MotionOverrideId })}
+            onChange={(e) =>
+              onChange({
+                ...state,
+                motionId: e.target.value as MotionOverrideId,
+                customSpring: undefined,
+              })
+            }
             className="shell-input w-full px-3 py-2 text-xs"
           >
             <option value="match">Match Visual</option>
@@ -138,10 +155,6 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
   recipeB,
   onChangeA,
   onChangeB,
-  customSpringA,
-  customSpringB,
-  onCustomSpringChangeA,
-  onCustomSpringChangeB,
 }) => {
   const [triggerNonce, setTriggerNonce] = useState(0);
   const [transitionNonce, setTransitionNonce] = useState(0);
@@ -151,14 +164,14 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
     recipeA.motionId,
     recipeA.transitionId,
     speed,
-    customSpringA
+    recipeA.customSpring
   );
   const resolvedB = resolveRecipe(
     recipeB.visualId,
     recipeB.motionId,
     recipeB.transitionId,
     speed,
-    customSpringB
+    recipeB.customSpring
   );
 
   const renderPane = (
@@ -166,9 +179,7 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
     title: string | undefined,
     state: RecipeState,
     resolved: ReturnType<typeof resolveRecipe>,
-    onChange: (next: RecipeState) => void,
-    customSpring: CustomSpringOverride | undefined,
-    onCustomSpringChange: ((next: CustomSpringOverride | undefined) => void) | undefined
+    onChange: (next: RecipeState) => void
   ) => (
     <div className="shell-card p-5 flex flex-col gap-4">
       <RecipeControls label={title} state={state} onChange={onChange} />
@@ -187,15 +198,14 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
         recipe={resolved}
         role={item.motionRole}
         compact={compareMode}
-        customSpring={customSpring}
-        onCustomSpringChange={onCustomSpringChange ? (next) => onCustomSpringChange(next) : undefined}
-        onResetCustomSpring={onCustomSpringChange ? () => onCustomSpringChange(undefined) : undefined}
+        onTuneSpring={(customSpring) => onChange({ ...state, customSpring })}
+        onResetSpring={() => onChange({ ...state, customSpring: undefined })}
       />
     </div>
   );
 
   return (
-    <div className="flex-1 min-w-0 space-y-4">
+    <div className="w-full flex-1 min-w-0 space-y-4">
       {/* Header Card */}
       <div className="shell-card p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -224,7 +234,7 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
             onClick={() => setTriggerNonce((n) => n + 1)}
             className="shell-btn-primary px-4 py-2 text-xs flex items-center gap-1.5"
           >
-            <Play className="h-3.5 w-3.5 fill-current" />
+            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             {compareMode ? 'Trigger Both' : 'Trigger Action'}
           </button>
           <button
@@ -232,7 +242,7 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
             onClick={() => setTransitionNonce((n) => n + 1)}
             className="shell-btn-tonal px-3.5 py-2 text-xs flex items-center gap-1.5"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Replay Transition
           </button>
         </div>
@@ -240,25 +250,8 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
 
       {/* Single or Side-by-Side Stage */}
       <div className={compareMode ? 'grid grid-cols-1 xl:grid-cols-2 gap-4' : 'grid grid-cols-1 gap-4'}>
-        {renderPane(
-          'pane-a',
-          compareMode ? 'Recipe A (Left)' : undefined,
-          recipeA,
-          resolvedA,
-          onChangeA,
-          customSpringA,
-          onCustomSpringChangeA
-        )}
-        {compareMode &&
-          renderPane(
-            'pane-b',
-            'Recipe B (Right)',
-            recipeB,
-            resolvedB,
-            onChangeB,
-            customSpringB,
-            onCustomSpringChangeB
-          )}
+        {renderPane('pane-a', compareMode ? 'Recipe A (Left)' : undefined, recipeA, resolvedA, onChangeA)}
+        {compareMode && renderPane('pane-b', 'Recipe B (Right)', recipeB, resolvedB, onChangeB)}
       </div>
 
       {/* Multi-Platform Code Export */}

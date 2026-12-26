@@ -520,18 +520,31 @@ export function resolveRecipe(
   customSpring?: CustomSpringOverride
 ): ResolvedRecipe {
   const visual = LANGUAGES[visualId];
-  const motion = motionId === 'match' ? visual : LANGUAGES[motionId];
+  const baseMotion = motionId === 'match' ? visual : LANGUAGES[motionId];
   const transition = TRANSITIONS[transitionId];
 
-  const customSpec: MotionSpec | undefined = customSpring
+  const motion: DesignLanguage = customSpring
     ? {
-        type: 'spring',
-        stiffness: customSpring.stiffness,
-        damping: customSpring.damping,
-        mass: customSpring.mass,
-        label: `Custom Spring (k=${customSpring.stiffness}, c=${customSpring.damping}, m=${customSpring.mass.toFixed(1)})`,
+        ...baseMotion,
+        physics: {
+          ...baseMotion.physics,
+          snappy: {
+            type: 'spring',
+            stiffness: customSpring.stiffness,
+            damping: customSpring.damping,
+            mass: customSpring.mass,
+            label: `Custom Spring (k=${customSpring.stiffness}, c=${customSpring.damping}, m=${customSpring.mass.toFixed(1)})`,
+          },
+          gentle: {
+            type: 'spring',
+            stiffness: Math.max(80, Math.round(customSpring.stiffness * 0.65)),
+            damping: Math.max(8, Math.round(customSpring.damping * 0.85)),
+            mass: customSpring.mass,
+            label: `Custom Gentle (k=${Math.max(80, Math.round(customSpring.stiffness * 0.65))}, c=${Math.max(8, Math.round(customSpring.damping * 0.85))}, m=${customSpring.mass.toFixed(1)})`,
+          },
+        },
       }
-    : undefined;
+    : baseMotion;
 
   return {
     visual,
@@ -539,8 +552,8 @@ export function resolveRecipe(
     transition,
     speed,
     customSpring,
-    framerSnappy: toFramerTransition(customSpec ?? motion.physics.snappy, speed),
-    framerGentle: toFramerTransition(customSpec ?? motion.physics.gentle, speed),
-    framerEffect: toFramerTransition(customSpec ?? motion.physics.effect, speed),
+    framerSnappy: toFramerTransition(motion.physics.snappy, speed),
+    framerGentle: toFramerTransition(motion.physics.gentle, speed),
+    framerEffect: toFramerTransition(motion.physics.effect, speed),
   };
 }

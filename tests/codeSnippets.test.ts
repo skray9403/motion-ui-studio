@@ -1,11 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CATALOG_ITEMS } from '../src/data/catalog';
 import { resolveRecipe } from '../src/data/languages';
-import {
-  generateCodeSnippets,
-  generatePlaygroundCode,
-  generatePlaygroundExport,
-} from '../src/data/codeSnippets';
+import { generateCodeSnippets, generatePlaygroundExport } from '../src/data/codeSnippets';
 import type { PlaygroundBlock } from '../src/types/designSystem';
 
 describe('Catalog & Code Export Generator', () => {
@@ -23,33 +19,24 @@ describe('Catalog & Code Export Generator', () => {
     }
   });
 
-  it('generates mixed-recipe snippets reflecting separate visual, motion, and transition choices', () => {
-    const recipe = resolveRecipe('material-3e', 'apple-hig', 'container-morph', 1);
+  it('generates mixed-recipe snippets reflecting separate visual, motion, transition, and custom tuned springs', () => {
+    const recipe = resolveRecipe('material-3e', 'apple-hig', 'container-morph', 1, {
+      stiffness: 520,
+      damping: 26,
+      mass: 1.2,
+    });
     const snippets = generateCodeSnippets('comp-button', recipe);
 
     expect(snippets.compose).toContain('Material 3 Expressive');
     expect(snippets.compose).toContain('Apple HIG');
     expect(snippets.compose).toContain('Container Morph');
-    expect(snippets.swiftui).toContain('.spring');
-    expect(snippets.gtk4).toContain('AdwSpringAnimation');
-    expect(snippets.web).toContain('motion.');
+    expect(snippets.compose).toContain('stiffness = 520f');
+    expect(snippets.swiftui).toContain('.interpolatingSpring(mass: 1.20, stiffness: 520, damping: 26)');
+    expect(snippets.gtk4).toContain('adw_spring_params_new');
+    expect(snippets.web).toContain('stiffness: 520');
   });
 
-  it('propagates tuned customSpring parameters into CodeDrawer snippets', () => {
-    const recipe = resolveRecipe('material-3e', 'match', 'fade-scale', 1, {
-      stiffness: 777,
-      damping: 19,
-      mass: 1.4,
-    });
-    const snippets = generateCodeSnippets('comp-button', recipe);
-    expect(snippets.compose).toContain('777f');
-    expect(snippets.swiftui).toContain('.interpolatingSpring(mass: 1.4, stiffness: 777, damping: 19)');
-    expect(snippets.web).toContain('stiffness: 777');
-    expect(snippets.web).toContain('damping: 19');
-    expect(snippets.web).toContain('mass: 1.4');
-  });
-
-  it('exports empty and populated playground screens cleanly across Compose, SwiftUI, React TSX, and JSON', () => {
+  it('exports empty and populated playground screens across JSON, Compose, SwiftUI, and Web including 2-col rows', () => {
     expect(() => generatePlaygroundExport([], 'json')).not.toThrow();
     const blocks: PlaygroundBlock[] = [
       {
@@ -70,30 +57,36 @@ describe('Catalog & Code Export Generator', () => {
         transitionId: 'slide-push',
         layoutWidth: 'half',
       },
+      {
+        uid: 'b3',
+        type: 'toast',
+        label: 'Saved',
+        visualId: 'apple-hig',
+        motionId: 'match',
+        transitionId: 'fade-scale',
+        layoutWidth: 'half',
+      },
     ];
-
-    const customSpring = { stiffness: 520, damping: 24, mass: 1.1 };
-
-    const jsonOut = generatePlaygroundCode(blocks, 'json', customSpring);
+    const jsonOut = generatePlaygroundExport(blocks, 'json', 'HomeScreen');
     const parsed = JSON.parse(jsonOut);
     expect(parsed.schema).toBe('motion-ui-studio/screen-v2');
-    expect(parsed.blocks).toHaveLength(2);
+    expect(parsed.blocks).toHaveLength(3);
     expect(parsed.blocks[1].layoutWidth).toBe('half');
-    expect(parsed.customSpring.stiffness).toBe(520);
 
-    const composeOut = generatePlaygroundCode(blocks, 'compose', customSpring);
-    expect(composeOut).toContain('fun GeneratedScreen()');
-    expect(composeOut).toContain('520f');
+    const composeOut = generatePlaygroundExport(blocks, 'compose', 'HomeScreen');
+    expect(composeOut).toContain('fun HomeScreen()');
+    expect(composeOut).toContain('Row(');
     expect(composeOut).toContain('TeleFluid');
     expect(composeOut).toContain('Fluid Animations');
 
-    const swiftOut = generatePlaygroundCode(blocks, 'swiftui', customSpring);
-    expect(swiftOut).toContain('struct GeneratedScreen: View');
-    expect(swiftOut).toContain('.interpolatingSpring(mass: 1.1, stiffness: 520, damping: 24)');
+    const swiftOut = generatePlaygroundExport(blocks, 'swiftui', 'HomeScreen');
+    expect(swiftOut).toContain('struct HomeScreen: View');
+    expect(swiftOut).toContain('HStack(spacing: 12)');
+    expect(swiftOut).toContain('TeleFluid');
 
-    const webOut = generatePlaygroundCode(blocks, 'web', customSpring);
-    expect(webOut).toContain('export function GeneratedScreen()');
+    const webOut = generatePlaygroundExport(blocks, 'web', 'HomeScreen');
+    expect(webOut).toContain('export function HomeScreen()');
     expect(webOut).toContain('col-span-1');
-    expect(webOut).toContain('stiffness: 520');
+    expect(webOut).toContain('motion.div');
   });
 });

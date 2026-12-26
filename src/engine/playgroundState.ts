@@ -3,6 +3,7 @@ import type {
   MotionOverrideId,
   PlaygroundBlock,
   PlaygroundBlockType,
+  PlaygroundLayoutWidth,
   PlaygroundScreen,
   TransitionId,
 } from '../types/designSystem';
@@ -35,7 +36,7 @@ export function createBlock(
   visualId: LanguageId,
   motionId: MotionOverrideId,
   transitionId: TransitionId,
-  layoutWidth: 'full' | 'half' = 'full'
+  layoutWidth: PlaygroundLayoutWidth = 'full'
 ): PlaygroundBlock {
   const def = PALETTE_ITEMS.find((p) => p.type === type) ?? PALETTE_ITEMS[0];
   uidCounter += 1;
@@ -51,6 +52,15 @@ export function createBlock(
   };
 }
 
+export function createScreen(name: string, blocks: PlaygroundBlock[] = []): PlaygroundScreen {
+  uidCounter += 1;
+  return {
+    id: `scr_${Date.now().toString(36)}_${uidCounter}`,
+    name,
+    blocks,
+  };
+}
+
 export function moveBlock(
   blocks: PlaygroundBlock[],
   uid: string,
@@ -60,24 +70,26 @@ export function moveBlock(
   if (idx === -1) return blocks;
   const target = direction === 'up' ? idx - 1 : idx + 1;
   if (target < 0 || target >= blocks.length) return blocks;
-  const next = [...blocks];
-  const [item] = next.splice(idx, 1);
-  next.splice(target, 0, item);
-  return next;
+  return reorderBlocks(blocks, idx, target);
 }
 
 export function reorderBlocks(
   blocks: PlaygroundBlock[],
-  fromUid: string,
-  toUid: string
+  fromIndex: number,
+  toIndex: number
 ): PlaygroundBlock[] {
-  if (fromUid === toUid) return blocks;
-  const fromIdx = blocks.findIndex((b) => b.uid === fromUid);
-  const toIdx = blocks.findIndex((b) => b.uid === toUid);
-  if (fromIdx === -1 || toIdx === -1) return blocks;
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= blocks.length ||
+    toIndex >= blocks.length ||
+    fromIndex === toIndex
+  ) {
+    return blocks;
+  }
   const next = [...blocks];
-  const [moved] = next.splice(fromIdx, 1);
-  next.splice(toIdx, 0, moved);
+  const [item] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, item);
   return next;
 }
 
@@ -115,38 +127,11 @@ export function applyPresetToAll(
   return blocks.map((b) => ({ ...b, visualId, motionId, transitionId }));
 }
 
-export function createScreen(name: string, blocks: PlaygroundBlock[] = []): PlaygroundScreen {
-  uidCounter += 1;
-  return {
-    id: `scr_${Date.now().toString(36)}_${uidCounter}`,
-    name,
-    blocks,
-  };
-}
-
-export function addScreen(screens: PlaygroundScreen[], name?: string): PlaygroundScreen[] {
-  const nextName = name ?? `Screen ${screens.length + 1}`;
-  return [...screens, createScreen(nextName, [])];
-}
-
-export function removeScreen(screens: PlaygroundScreen[], screenId: string): PlaygroundScreen[] {
-  if (screens.length <= 1) return screens;
-  return screens.filter((s) => s.id !== screenId);
-}
-
-export function updateScreenBlocks(
-  screens: PlaygroundScreen[],
-  screenId: string,
-  updater: (blocks: PlaygroundBlock[]) => PlaygroundBlock[]
-): PlaygroundScreen[] {
-  return screens.map((s) => (s.id === screenId ? { ...s, blocks: updater(s.blocks) } : s));
-}
-
 export type TemplateId = 'mobile-chat' | 'desktop-settings' | 'blank';
 
 export const STARTER_TEMPLATES: Record<
   TemplateId,
-  { name: string; viewport: 'mobile' | 'desktop'; blocks: PlaygroundBlock[] }
+  { name: string; viewport: 'mobile' | 'desktop'; blocks: PlaygroundBlock[]; secondaryBlocks?: PlaygroundBlock[] }
 > = {
   'mobile-chat': {
     name: 'Mobile Chat (M3E + Apple Motion)',
@@ -155,10 +140,15 @@ export const STARTER_TEMPLATES: Record<
       { uid: 'tpl_1', type: 'top-bar', label: 'TeleFluid', subtitle: 'M3E Surface · Apple Spring', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'fade-scale', layoutWidth: 'full' },
       { uid: 'tpl_2', type: 'search-bar', label: 'Search chats & media…', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'fade-scale', layoutWidth: 'full' },
       { uid: 'tpl_3', type: 'segmented-tabs', label: 'All / Unread / Channels', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'slide-push', layoutWidth: 'full' },
-      { uid: 'tpl_4', type: 'hero-card', label: 'Release v2 Notes', subtitle: 'Half-width card', visualId: 'material-3e', motionId: 'material-3e', transitionId: 'container-morph', layoutWidth: 'half' },
-      { uid: 'tpl_5', type: 'toggle-row', label: 'Spring 120Hz', subtitle: 'Live physics', visualId: 'apple-hig', motionId: 'apple-hig', transitionId: 'fade-scale', layoutWidth: 'half' },
-      { uid: 'tpl_6', type: 'swipe-row', label: 'Design Engineering', subtitle: 'Swipe right to archive', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'stagger-cascade', layoutWidth: 'full' },
-      { uid: 'tpl_7', type: 'fab', label: 'New Chat', visualId: 'material-3e', motionId: 'material-3e', transitionId: 'sheet-rise', layoutWidth: 'full' },
+      { uid: 'tpl_4', type: 'swipe-row', label: 'Design Engineering', subtitle: 'Swipe right to archive', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'stagger-cascade', layoutWidth: 'full' },
+      { uid: 'tpl_5', type: 'hero-card', label: 'Release v2.4 Notes', subtitle: 'Tap to morph container', visualId: 'material-3e', motionId: 'material-3e', transitionId: 'container-morph', layoutWidth: 'full' },
+      { uid: 'tpl_6', type: 'fab', label: 'New Chat', visualId: 'material-3e', motionId: 'material-3e', transitionId: 'sheet-rise', layoutWidth: 'full' },
+    ],
+    secondaryBlocks: [
+      { uid: 'tpl_s1', type: 'top-bar', label: 'Chat Thread · Alex', subtitle: 'Shared-Element Transition', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'slide-push', layoutWidth: 'full' },
+      { uid: 'tpl_s2', type: 'toggle-row', label: '120Hz Spring Bubbles', subtitle: 'Velocity-preserving scroll', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'fade-scale', layoutWidth: 'full' },
+      { uid: 'tpl_s3', type: 'bottom-sheet', label: 'Attachment Sheet', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'sheet-rise', layoutWidth: 'half' },
+      { uid: 'tpl_s4', type: 'toast', label: 'Message Sent', visualId: 'material-3e', motionId: 'apple-hig', transitionId: 'fade-scale', layoutWidth: 'half' },
     ],
   },
   'desktop-settings': {
@@ -167,101 +157,86 @@ export const STARTER_TEMPLATES: Record<
     blocks: [
       { uid: 'tpl_d1', type: 'top-bar', label: 'System Preferences', subtitle: 'GNOME GTK4 / Libadwaita', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'full' },
       { uid: 'tpl_d2', type: 'segmented-tabs', label: 'Appearance / Motion / Shortcuts', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'full' },
-      { uid: 'tpl_d3', type: 'toggle-row', label: 'Zero-Bounce Popovers', subtitle: 'Critically damped', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'half' },
-      { uid: 'tpl_d4', type: 'popover', label: 'Quick Menu', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'half' },
+      { uid: 'tpl_d3', type: 'toggle-row', label: 'Zero-Bounce Desktop Popovers', subtitle: 'Critically damped AdwSpringAnimation', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'half' },
+      { uid: 'tpl_d4', type: 'popover', label: 'Quick Menu (Outside-Click Dismiss)', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'half' },
       { uid: 'tpl_d5', type: 'button-group', label: 'Save Preferences', subtitle: 'Reset', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'full' },
+    ],
+    secondaryBlocks: [
+      { uid: 'tpl_ds1', type: 'top-bar', label: 'Keyboard Shortcuts', subtitle: 'GNOME Settings', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'slide-push', layoutWidth: 'full' },
+      { uid: 'tpl_ds2', type: 'accordion', label: 'Window Management Bindings', visualId: 'gnome-gtk', motionId: 'match', transitionId: 'fade-scale', layoutWidth: 'full' },
     ],
   },
   blank: {
     name: 'Blank Canvas',
     viewport: 'mobile',
     blocks: [],
+    secondaryBlocks: [],
   },
 };
 
-export function createInitialScreens(): PlaygroundScreen[] {
-  return [
-    {
-      id: 'screen-1',
-      name: 'Screen 1',
-      blocks: STARTER_TEMPLATES['mobile-chat'].blocks.map((b) => ({ ...b })),
-    },
-    {
-      id: 'screen-2',
-      name: 'Screen 2',
-      blocks: STARTER_TEMPLATES['desktop-settings'].blocks.map((b) => ({ ...b })),
-    },
-  ];
-}
-
-export interface PlaygroundShareState {
+export interface SharedPlaygroundPayload {
+  v: 2;
   viewport: 'mobile' | 'desktop';
-  activeScreenId: string;
+  screenTransition: TransitionId;
+  activeScreenIndex: number;
   screens: PlaygroundScreen[];
 }
 
-function utf8ToBase64Url(input: string): string {
-  const bytes = new TextEncoder().encode(input);
+function toBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
   let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
+  for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i]);
   }
-  const base64 = btoa(binary);
-  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-function base64UrlToUtf8(input: string): string {
-  let base64 = input.replace(/-/g, '+').replace(/_/g, '/');
-  while (base64.length % 4 !== 0) {
-    base64 += '=';
-  }
-  const binary = atob(base64);
+function fromBase64Url(encoded: string): string {
+  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
+  const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
+  for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
   return new TextDecoder().decode(bytes);
 }
 
-export function encodePlaygroundHash(state: PlaygroundShareState): string {
-  const json = JSON.stringify(state);
-  return `#pg=${utf8ToBase64Url(json)}`;
+export function encodePlaygroundHash(payload: SharedPlaygroundPayload): string {
+  return `#pg=${toBase64Url(JSON.stringify(payload))}`;
 }
 
-export function decodePlaygroundHash(hash: string): PlaygroundShareState | null {
+export function decodePlaygroundHash(hash: string): SharedPlaygroundPayload | null {
+  if (!hash) return null;
+  const match = hash.match(/#?pg=([A-Za-z0-9_-]+)/);
+  if (!match) return null;
   try {
-    if (!hash || typeof hash !== 'string') return null;
-    const raw = hash.startsWith('#') ? hash.slice(1) : hash;
-    const prefix = 'pg=';
-    const idx = raw.indexOf(prefix);
-    if (idx === -1) return null;
-    const payload = raw.slice(idx + prefix.length).split('&')[0];
-    if (!payload) return null;
-    const parsed = JSON.parse(base64UrlToUtf8(payload));
+    const parsed = JSON.parse(fromBase64Url(match[1])) as Partial<SharedPlaygroundPayload>;
     if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      (parsed.viewport !== 'mobile' && parsed.viewport !== 'desktop') ||
-      typeof parsed.activeScreenId !== 'string' ||
-      !Array.isArray(parsed.screens) ||
-      parsed.screens.length === 0
+      parsed &&
+      parsed.v === 2 &&
+      (parsed.viewport === 'mobile' || parsed.viewport === 'desktop') &&
+      Array.isArray(parsed.screens) &&
+      parsed.screens.length > 0 &&
+      parsed.screens.every(
+        (s) =>
+          s &&
+          typeof s.id === 'string' &&
+          typeof s.name === 'string' &&
+          Array.isArray(s.blocks)
+      )
     ) {
-      return null;
+      return {
+        v: 2,
+        viewport: parsed.viewport,
+        screenTransition: parsed.screenTransition ?? 'slide-push',
+        activeScreenIndex: Math.min(
+          Math.max(0, Number(parsed.activeScreenIndex) || 0),
+          parsed.screens.length - 1
+        ),
+        screens: parsed.screens,
+      };
     }
-    const validScreens: PlaygroundScreen[] = parsed.screens.filter(
-      (s: unknown): s is PlaygroundScreen =>
-        !!s &&
-        typeof s === 'object' &&
-        typeof (s as PlaygroundScreen).id === 'string' &&
-        typeof (s as PlaygroundScreen).name === 'string' &&
-        Array.isArray((s as PlaygroundScreen).blocks)
-    );
-    if (validScreens.length === 0) return null;
-    return {
-      viewport: parsed.viewport,
-      activeScreenId: parsed.activeScreenId,
-      screens: validScreens,
-    };
+    return null;
   } catch {
     return null;
   }

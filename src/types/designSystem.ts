@@ -24,6 +24,12 @@ export type TransitionId =
 
 export type SpeedFactor = 1 | 0.5 | 0.25;
 
+export interface CustomSpringOverride {
+  stiffness: number;
+  damping: number;
+  mass: number;
+}
+
 export interface SpringSpec {
   type: 'spring';
   stiffness: number;
@@ -101,14 +107,6 @@ export interface TransitionPreset {
   forceLinear?: boolean;
 }
 
-export interface CustomSpringOverride {
-  stiffness: number;
-  damping: number;
-  mass: number;
-}
-
-export type DampingRegime = 'underdamped' | 'critically damped' | 'overdamped';
-
 export interface ResolvedRecipe {
   visual: DesignLanguage;
   motion: DesignLanguage;
@@ -123,7 +121,7 @@ export interface ResolvedRecipe {
 export interface CurvePoint {
   t: number; // ms
   value: number; // 0 -> 1 (may overshoot > 1)
-  velocity: number; // units per second
+  velocity: number; // units / second
 }
 
 export interface LibraryLink {
@@ -156,6 +154,8 @@ export type PlaygroundBlockType =
   | 'bottom-sheet'
   | 'toast';
 
+export type PlaygroundLayoutWidth = 'full' | 'half';
+
 export interface PlaygroundBlock {
   uid: string;
   type: PlaygroundBlockType;
@@ -164,7 +164,7 @@ export interface PlaygroundBlock {
   visualId: LanguageId;
   motionId: MotionOverrideId;
   transitionId: TransitionId;
-  layoutWidth?: 'full' | 'half';
+  layoutWidth?: PlaygroundLayoutWidth;
 }
 
 export interface PlaygroundScreen {
@@ -172,3 +172,5 @@ export interface PlaygroundScreen {
   name: string;
   blocks: PlaygroundBlock[];
 }
+
+export type PlaygroundExportFormat = 'json' | 'compose' | 'swiftui' | 'web';

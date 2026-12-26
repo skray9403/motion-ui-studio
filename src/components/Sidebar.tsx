@@ -43,7 +43,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               key={item.id}
               type="button"
-              aria-current={active ? 'true' : undefined}
               onClick={() => onSelect(item.id)}
               style={{
                 borderRadius: 'var(--sh-radius-nav)',
@@ -72,13 +71,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside className="shell-card w-full md:w-64 shrink-0 p-3 space-y-3">
       <div className="relative">
         <Search
-          aria-hidden="true"
           className="h-3.5 w-3.5 absolute left-3.5 top-1/2 -translate-y-1/2"
           style={{ color: 'var(--sh-text-muted)' }}
         />
         <input
           type="search"
-          aria-label="Search elements"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search elements…"
@@ -87,10 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       </div>
 
-      <nav
-        aria-label="Component and motion catalog"
-        className="space-y-3 max-h-[260px] md:max-h-[calc(100vh-180px)] overflow-y-auto pr-0.5"
-      >
+      <nav className="space-y-3 max-h-[calc(100vh-180px)] overflow-y-auto pr-0.5">
         {renderGroup('Components', components)}
         {renderGroup('Motion Primitives', motions)}
         {filtered.length === 0 && (

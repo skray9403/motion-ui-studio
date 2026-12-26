@@ -33,7 +33,7 @@ export const CodeDrawer: React.FC<CodeDrawerProps> = ({ item, recipe }) => {
         className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
         style={{ borderBottom: '1px solid var(--sh-divider)' }}
       >
-        <div className="shell-segmented flex flex-wrap items-center gap-0.5" role="tablist" aria-label="Export language">
+        <div className="shell-segmented flex items-center gap-0.5">
           {(
             [
               ['compose', 'Kotlin Compose'],
@@ -45,8 +45,6 @@ export const CodeDrawer: React.FC<CodeDrawerProps> = ({ item, recipe }) => {
             <button
               key={id}
               type="button"
-              role="tab"
-              aria-selected={tab === id}
               data-active={tab === id}
               onClick={() => setTab(id)}
               className="shell-segmented-item px-3 py-1 text-xs"
@@ -59,10 +57,9 @@ export const CodeDrawer: React.FC<CodeDrawerProps> = ({ item, recipe }) => {
         <button
           type="button"
           onClick={handleCopy}
-          aria-live="polite"
           className="shell-btn-tonal px-3.5 py-1.5 text-xs flex items-center gap-1.5"
         >
-          {copied ? <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+          {copied ? <Check className="h-3.5 w-3.5 text-[#34d399]" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? 'Copied' : 'Copy Code'}
         </button>
       </div>

@@ -1,4 +1,4 @@
-import type { CurvePoint, DampingRegime, MotionSpec } from '../types/designSystem';
+import type { CurvePoint, MotionSpec } from '../types/designSystem';
 
 function cubicBezier(p1x: number, p1y: number, p2x: number, p2y: number, x: number): number {
   if (x <= 0) return 0;
@@ -19,44 +19,50 @@ function cubicBezier(p1x: number, p1y: number, p2x: number, p2y: number, x: numb
   return 3 * inv * inv * u * p1y + 3 * inv * u * u * p2y + u * u * u;
 }
 
-/**
- * Compute numeric damping ratio (zeta = c / (2 * sqrt(k * m))) and regime label.
- */
-export function computeDampingRatio(
-  stiffness: number,
-  damping: number,
-  mass: number
-): { zeta: number; regime: DampingRegime } {
-  const safeK = Math.max(1e-6, stiffness);
-  const safeM = Math.max(1e-6, mass);
-  const zeta = damping / (2 * Math.sqrt(safeK * safeM));
-  let regime: DampingRegime;
-  if (zeta < 0.98) regime = 'underdamped';
-  else if (zeta <= 1.02) regime = 'critically damped';
-  else regime = 'overdamped';
-  return { zeta, regime };
+export interface DampingAnalysis {
+  zeta: number;
+  regime: 'underdamped' | 'critically-damped' | 'overdamped';
 }
 
 /**
- * Pure RK4 spring integrator or cubic-bezier sampler returning displacement (0 -> 1+)
- * and velocity (units/s) over time (ms).
+ * Computes the dimensionless damping ratio ζ = c / (2 * sqrt(k * m)) and classifies the spring regime.
+ */
+export function computeDampingRatio(stiffness: number, damping: number, mass: number): DampingAnalysis {
+  const safeK = Math.max(1, stiffness);
+  const safeM = Math.max(0.05, mass);
+  const safeC = Math.max(0, damping);
+  const zeta = safeC / (2 * Math.sqrt(safeK * safeM));
+  if (zeta < 0.94) {
+    return { zeta, regime: 'underdamped' };
+  }
+  if (zeta <= 1.06) {
+    return { zeta, regime: 'critically-damped' };
+  }
+  return { zeta, regime: 'overdamped' };
+}
+
+/**
+ * Pure RK4 spring integrator or cubic-bezier sampler returning displacement (0 -> 1+) and velocity over time (ms).
  */
 export function samplePhysicsCurve(spec: MotionSpec, samples = 80, totalMs = 700): CurvePoint[] {
   const points: CurvePoint[] = [];
 
   if (spec.type === 'tween') {
     const durMs = Math.max(10, spec.duration * 1000);
-    const dtSec = Math.max(0.001, (totalMs / samples) / 1000);
-    let prevValue = 0;
+    const evalTween = (t: number) => {
+      const progress = Math.min(1, Math.max(0, t / durMs));
+      return spec.ease === 'linear'
+        ? progress
+        : cubicBezier(spec.ease[0], spec.ease[1], spec.ease[2], spec.ease[3], progress);
+    };
+    const dtMs = Math.max(1, totalMs / samples);
     for (let i = 0; i <= samples; i++) {
       const t = (i / samples) * totalMs;
-      const progress = Math.min(1, t / durMs);
-      const value =
-        spec.ease === 'linear'
-          ? progress
-          : cubicBezier(spec.ease[0], spec.ease[1], spec.ease[2], spec.ease[3], progress);
-      const velocity = i === 0 ? 0 : (value - prevValue) / dtSec;
-      prevValue = value;
+      const value = evalTween(t);
+      const prev = evalTween(Math.max(0, t - dtMs * 0.5));
+      const next = evalTween(Math.min(totalMs, t + dtMs * 0.5));
+      const spanSec = (Math.min(totalMs, t + dtMs * 0.5) - Math.max(0, t - dtMs * 0.5)) / 1000;
+      const velocity = spanSec > 0 ? (next - prev) / spanSec : 0;
       points.push({ t, value, velocity });
     }
     return points;
@@ -98,6 +104,15 @@ export function getPeakOvershoot(points: CurvePoint[]): number {
   let max = 0;
   for (const p of points) {
     if (p.value > max) max = p.value;
+  }
+  return max;
+}
+
+export function getPeakVelocity(points: CurvePoint[]): number {
+  let max = 0;
+  for (const p of points) {
+    const absV = Math.abs(p.velocity);
+    if (absV > max) max = absV;
   }
   return max;
 }

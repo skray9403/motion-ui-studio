@@ -10,6 +10,7 @@ import {
   Download,
   Edit3,
   GripVertical,
+  Layers,
   Link2,
   Monitor,
   Play,
@@ -21,37 +22,32 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  CustomSpringOverride,
   LanguageId,
   MotionOverrideId,
   PlaygroundBlock,
+  PlaygroundExportFormat,
+  PlaygroundLayoutWidth,
   PlaygroundScreen,
   SpeedFactor,
   TransitionId,
 } from '../types/designSystem';
 import { LANGUAGE_ORDER, LANGUAGES, resolveRecipe } from '../data/languages';
 import { TRANSITION_ORDER, TRANSITIONS } from '../data/transitions';
+import { generatePlaygroundExport } from '../data/codeSnippets';
 import {
-  generatePlaygroundCode,
-  type PlaygroundExportPlatform,
-} from '../data/codeSnippets';
-import {
-  addScreen,
   applyPresetToAll,
   createBlock,
-  createInitialScreens,
+  createScreen,
   decodePlaygroundHash,
   duplicateBlock,
   encodePlaygroundHash,
   moveBlock,
   PALETTE_ITEMS,
   removeBlock,
-  removeScreen,
   reorderBlocks,
   STARTER_TEMPLATES,
   type TemplateId,
   updateBlock,
-  updateScreenBlocks,
 } from '../engine/playgroundState';
 import {
   AccordionDemo,
@@ -68,22 +64,14 @@ import { SwipeRowDemo } from './demos/MotionDemos';
 
 interface PlaygroundBuilderProps {
   speed: SpeedFactor;
-  customSpring?: CustomSpringOverride;
 }
 
 const PlacedBlockView: React.FC<{
   block: PlaygroundBlock;
   speed: SpeedFactor;
   replayNonce: number;
-  customSpring?: CustomSpringOverride;
-}> = ({ block, speed, replayNonce, customSpring }) => {
-  const recipe = resolveRecipe(
-    block.visualId,
-    block.motionId,
-    block.transitionId,
-    speed,
-    customSpring
-  );
+}> = ({ block, speed, replayNonce }) => {
+  const recipe = resolveRecipe(block.visualId, block.motionId, block.transitionId, speed);
   const { tokens } = recipe.visual;
   const tr = recipe.transition;
 
@@ -99,7 +87,7 @@ const PlacedBlockView: React.FC<{
               fontFamily: tokens.fontFamily,
               boxShadow: tokens.shadow,
             }}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between min-w-0"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between"
           >
             <div className="min-w-0">
               <div className="text-sm font-semibold truncate" style={{ color: tokens.surfaceText }}>
@@ -111,7 +99,7 @@ const PlacedBlockView: React.FC<{
                 </div>
               )}
             </div>
-            <span className="h-2.5 w-2.5 rounded-full shrink-0 ml-2" style={{ background: tokens.accent }} />
+            <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: tokens.accent }} />
           </div>
         );
 
@@ -124,10 +112,12 @@ const PlacedBlockView: React.FC<{
               borderRadius: tokens.pillRadius === 999 ? 999 : tokens.radius,
               fontFamily: tokens.fontFamily,
             }}
-            className="w-full px-3.5 py-2 flex items-center gap-2 text-xs min-w-0"
+            className="w-full px-3.5 py-2 flex items-center gap-2 text-xs"
           >
-            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: tokens.surfaceMuted }} />
-            <span className="truncate" style={{ color: tokens.surfaceMuted }}>{block.label}</span>
+            <Search className="h-3.5 w-3.5 shrink-0" style={{ color: tokens.surfaceMuted }} aria-hidden="true" />
+            <span className="truncate" style={{ color: tokens.surfaceMuted }}>
+              {block.label}
+            </span>
           </div>
         );
 
@@ -147,7 +137,7 @@ const PlacedBlockView: React.FC<{
               fontFamily: tokens.fontFamily,
               boxShadow: tokens.shadow,
             }}
-            className="w-full px-3 py-2.5 flex items-center justify-between gap-2 min-w-0"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2"
           >
             <div className="min-w-0">
               <div className="text-xs font-semibold truncate" style={{ color: tokens.surfaceText }}>
@@ -206,56 +196,67 @@ const PlacedBlockView: React.FC<{
           ? { type: 'tween', duration: 0.08 / speed, ease: 'linear' }
           : recipe.framerSnappy
       }
-      className="w-full flex justify-center min-w-0"
+      className="w-full flex justify-center"
     >
       {renderContent()}
     </motion.div>
   );
 };
 
-const EXPORT_META: Record<PlaygroundExportPlatform, { label: string; ext: string; mime: string }> = {
-  compose: { label: 'Compose', ext: 'kt', mime: 'text/x-kotlin;charset=utf-8' },
-  swiftui: { label: 'SwiftUI', ext: 'swift', mime: 'text/x-swift;charset=utf-8' },
-  web: { label: 'React TSX', ext: 'tsx', mime: 'text/typescript;charset=utf-8' },
-  json: { label: 'JSON', ext: 'json', mime: 'application/json;charset=utf-8' },
+function buildInitialScreens(tplId: TemplateId): PlaygroundScreen[] {
+  const tpl = STARTER_TEMPLATES[tplId];
+  const ts = Date.now();
+  const primary = tpl.blocks.map((b, i) => ({ ...b, uid: `${b.uid}_${ts}_${i}` }));
+  const screens: PlaygroundScreen[] = [{ id: `scr_1_${ts}`, name: 'Screen 1', blocks: primary }];
+  if (tpl.secondaryBlocks && tpl.secondaryBlocks.length > 0) {
+    const secondary = tpl.secondaryBlocks.map((b, i) => ({ ...b, uid: `${b.uid}_${ts}_s${i}` }));
+    screens.push({ id: `scr_2_${ts}`, name: 'Screen 2', blocks: secondary });
+  }
+  return screens;
+}
+
+const EXPORT_EXT: Record<PlaygroundExportFormat, string> = {
+  compose: 'kt',
+  swiftui: 'swift',
+  web: 'tsx',
+  json: 'json',
 };
 
-export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, customSpring }) => {
-  const [initial] = useState(() => {
-    const decoded =
-      typeof window !== 'undefined' ? decodePlaygroundHash(window.location.hash) : null;
-    if (decoded) return decoded;
-    const screens = createInitialScreens();
-    return {
-      viewport: 'mobile' as const,
-      activeScreenId: screens[0].id,
-      screens,
-    };
-  });
+export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed }) => {
+  const initialShared = typeof window !== 'undefined' ? decodePlaygroundHash(window.location.hash) : null;
 
-  const [screens, setScreens] = useState<PlaygroundScreen[]>(initial.screens);
-  const [activeScreenId, setActiveScreenId] = useState<string>(initial.activeScreenId);
-  const [viewport, setViewport] = useState<'mobile' | 'desktop'>(initial.viewport);
+  const [screens, setScreens] = useState<PlaygroundScreen[]>(() =>
+    initialShared ? initialShared.screens : buildInitialScreens('mobile-chat')
+  );
+  const [activeScreenIdx, setActiveScreenIdx] = useState<number>(() =>
+    initialShared ? initialShared.activeScreenIndex : 0
+  );
+  const [screenTransition, setScreenTransition] = useState<TransitionId>(() =>
+    initialShared ? initialShared.screenTransition : 'slide-push'
+  );
+  const [selectedUid, setSelectedUid] = useState<string | null>(() => {
+    const firstScreens = initialShared ? initialShared.screens : buildInitialScreens('mobile-chat');
+    return firstScreens[initialShared ? initialShared.activeScreenIndex : 0]?.blocks[0]?.uid ?? null;
+  });
+  const [viewport, setViewport] = useState<'mobile' | 'desktop'>(() =>
+    initialShared ? initialShared.viewport : 'mobile'
+  );
   const [previewMode, setPreviewMode] = useState(false);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
   const [defaultVisual, setDefaultVisual] = useState<LanguageId>('material-3e');
   const [defaultMotion, setDefaultMotion] = useState<MotionOverrideId>('apple-hig');
   const [defaultTransition, setDefaultTransition] = useState<TransitionId>('fade-scale');
 
-  const [selectedUid, setSelectedUid] = useState<string | null>(
-    () => initial.screens[0]?.blocks[0]?.uid ?? null
-  );
-  const [draggedUid, setDraggedUid] = useState<string | null>(null);
-  const [dragOverUid, setDragOverUid] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<PlaygroundExportFormat>('compose');
+  const [copiedExport, setCopiedExport] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
 
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exportFormat, setExportFormat] = useState<PlaygroundExportPlatform>('compose');
-  const [copiedExport, setCopiedExport] = useState(false);
-
-  const activeScreen = screens.find((s) => s.id === activeScreenId) ?? screens[0];
-  const blocks = activeScreen.blocks;
+  const activeScreen = screens[activeScreenIdx] ?? screens[0];
+  const blocks = activeScreen?.blocks ?? [];
   const selectedBlock = blocks.find((b) => b.uid === selectedUid) ?? null;
 
   useEffect(() => {
@@ -267,63 +268,72 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [exportOpen]);
 
-  const mutateBlocks = (updater: (prev: PlaygroundBlock[]) => PlaygroundBlock[]) => {
-    setScreens((prev) => updateScreenBlocks(prev, activeScreen.id, updater));
+  const setBlocks = (updater: (prev: PlaygroundBlock[]) => PlaygroundBlock[]) => {
+    setScreens((prevScreens) =>
+      prevScreens.map((scr, idx) =>
+        idx === activeScreenIdx ? { ...scr, blocks: updater(scr.blocks) } : scr
+      )
+    );
   };
 
   const handleAdd = (type: PlaygroundBlock['type']) => {
     const next = createBlock(type, defaultVisual, defaultMotion, defaultTransition, 'full');
-    mutateBlocks((prev) => [...prev, next]);
+    setBlocks((prev) => [...prev, next]);
     setSelectedUid(next.uid);
     setPreviewMode(false);
   };
 
   const handleLoadTemplate = (tplId: TemplateId) => {
     const tpl = STARTER_TEMPLATES[tplId];
-    const cloned = tpl.blocks.map((b, i) => ({ ...b, uid: `${b.uid}_${Date.now()}_${i}` }));
-    mutateBlocks(() => cloned);
+    const nextScreens = buildInitialScreens(tplId);
+    setScreens(nextScreens);
+    setActiveScreenIdx(0);
     setViewport(tpl.viewport);
-    setSelectedUid(cloned[0]?.uid ?? null);
+    setSelectedUid(nextScreens[0]?.blocks[0]?.uid ?? null);
     setReplayNonce((n) => n + 1);
   };
 
   const handleAddScreen = () => {
-    const nextScreens = addScreen(screens);
-    const created = nextScreens[nextScreens.length - 1];
-    setScreens(nextScreens);
-    setActiveScreenId(created.id);
-    setSelectedUid(null);
+    const next = createScreen(`Screen ${screens.length + 1}`, [
+      createBlock('top-bar', defaultVisual, defaultMotion, defaultTransition, 'full'),
+    ]);
+    setScreens((prev) => [...prev, next]);
+    setActiveScreenIdx(screens.length);
+    setSelectedUid(next.blocks[0]?.uid ?? null);
   };
 
-  const handleRemoveScreen = (screenId: string) => {
+  const handleDeleteScreen = (idx: number) => {
     if (screens.length <= 1) return;
-    const nextScreens = removeScreen(screens, screenId);
+    const nextScreens = screens.filter((_, i) => i !== idx);
+    const nextIdx = Math.min(activeScreenIdx, nextScreens.length - 1);
     setScreens(nextScreens);
-    if (activeScreenId === screenId) {
-      setActiveScreenId(nextScreens[0].id);
-      setSelectedUid(nextScreens[0].blocks[0]?.uid ?? null);
-    }
+    setActiveScreenIdx(nextIdx);
+    setSelectedUid(nextScreens[nextIdx]?.blocks[0]?.uid ?? null);
   };
 
-  const handleCopyShareLink = async () => {
+  const handleShareLink = async () => {
     const hash = encodePlaygroundHash({
+      v: 2,
       viewport,
-      activeScreenId: activeScreen.id,
+      screenTransition,
+      activeScreenIndex: activeScreenIdx,
       screens,
     });
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', hash);
+      const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
       try {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(fullUrl);
         setCopiedShare(true);
         setTimeout(() => setCopiedShare(false), 1800);
       } catch {
-        setCopiedShare(false);
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 1800);
       }
     }
   };
 
-  const exportText = generatePlaygroundCode(blocks, exportFormat, customSpring);
+  const exportText = generatePlaygroundExport(blocks, exportFormat, activeScreen?.name ?? 'AssembledScreen');
 
   const handleCopyExport = async () => {
     try {
@@ -336,88 +346,43 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
   };
 
   const handleDownloadExport = () => {
-    const meta = EXPORT_META[exportFormat];
-    const safeName = activeScreen.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const filename = `generated-${safeName}.${meta.ext}`;
-    const blob = new Blob([exportText], { type: meta.mime });
+    const ext = EXPORT_EXT[exportFormat];
+    const filename = `${(activeScreen?.name ?? 'screen').toLowerCase().replace(/\s+/g, '-')}.${ext}`;
+    const blob = new Blob([exportText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    a.remove();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const screenTransition = TRANSITIONS[defaultTransition];
-  const screenRecipe = resolveRecipe(defaultVisual, defaultMotion, defaultTransition, speed, customSpring);
+  const screenTr = TRANSITIONS[screenTransition];
 
   return (
     <div className="space-y-4">
       {/* Playground Action Bar */}
-      <div className="shell-card px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        {/* Multi-Screen Switcher + Starters */}
+      <div className="shell-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="shell-segmented flex flex-wrap items-center gap-0.5" role="tablist" aria-label="Playground Screens">
-            {screens.map((scr) => {
-              const active = scr.id === activeScreen.id;
-              return (
-                <div key={scr.id} className="inline-flex items-center">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-active={active}
-                    onClick={() => {
-                      setActiveScreenId(scr.id);
-                      setSelectedUid(scr.blocks[0]?.uid ?? null);
-                    }}
-                    className="shell-segmented-item px-2.5 py-1 text-xs"
-                  >
-                    {scr.name}
-                  </button>
-                  {screens.length > 1 && active && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveScreen(scr.id)}
-                      aria-label={`Remove ${scr.name}`}
-                      className="p-0.5 mr-1 rounded hover:bg-red-500/20 text-red-400"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+          <span className="text-xs font-semibold" style={{ color: 'var(--sh-text)' }}>
+            Starter:
+          </span>
+          {(['mobile-chat', 'desktop-settings', 'blank'] as TemplateId[]).map((tplId) => (
             <button
+              key={tplId}
               type="button"
-              onClick={handleAddScreen}
-              aria-label="Add Screen"
-              className="shell-segmented-item px-2 py-1 text-xs inline-flex items-center gap-1 hover:brightness-110"
+              onClick={() => handleLoadTemplate(tplId)}
+              className="shell-btn-tonal px-3 py-1.5 text-[11px]"
             >
-              <Plus className="h-3 w-3" aria-hidden="true" />
-              Add Screen
+              {STARTER_TEMPLATES[tplId].name}
             </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['mobile-chat', 'desktop-settings', 'blank'] as TemplateId[]).map((tplId) => (
-              <button
-                key={tplId}
-                type="button"
-                onClick={() => handleLoadTemplate(tplId)}
-                className="shell-btn-tonal px-2.5 py-1 text-[11px]"
-              >
-                {tplId === 'mobile-chat' ? 'Chat Tpl' : tplId === 'desktop-settings' ? 'Settings Tpl' : 'Blank'}
-              </button>
-            ))}
-          </div>
+          ))}
         </div>
 
-        {/* Viewport, Preview, Share & Export */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="shell-segmented flex items-center gap-0.5" role="group" aria-label="Canvas Viewport">
+          <div className="shell-segmented flex items-center gap-0.5" role="group" aria-label="Viewport size">
             <button
               type="button"
               data-active={viewport === 'mobile'}
@@ -441,9 +406,14 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
           <button
             type="button"
             onClick={() => setPreviewMode((p) => !p)}
-            className={`${previewMode ? 'shell-btn-tonal-active' : 'shell-btn-primary'} px-3.5 py-1.5 text-xs flex items-center gap-1.5`}
+            aria-pressed={previewMode}
+            className={`${previewMode ? 'shell-btn-tonal-active' : 'shell-btn-primary'} px-4 py-1.5 text-xs flex items-center gap-1.5`}
           >
-            {previewMode ? <Edit3 className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />}
+            {previewMode ? (
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            )}
             {previewMode ? 'Back to Edit' : 'Live Preview'}
           </button>
 
@@ -458,12 +428,16 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
 
           <button
             type="button"
-            onClick={handleCopyShareLink}
-            aria-live="polite"
+            onClick={handleShareLink}
             className="shell-btn-tonal px-3 py-1.5 text-xs flex items-center gap-1.5"
+            title="Copy shareable URL with your assembled screens"
           >
-            {copiedShare ? <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" /> : <Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
-            {copiedShare ? 'Link Copied' : 'Copy Share Link'}
+            {copiedShare ? (
+              <Check className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+            ) : (
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {copiedShare ? 'Link Copied' : 'Share'}
           </button>
 
           <button
@@ -474,6 +448,70 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
             <Code2 className="h-3.5 w-3.5" aria-hidden="true" /> Export Screen
           </button>
         </div>
+      </div>
+
+      {/* Multi-Screen Transition Strip */}
+      <div className="shell-card px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Playground screens">
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wider mr-1 inline-flex items-center gap-1"
+            style={{ color: 'var(--sh-text-muted)' }}
+          >
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" /> Screens:
+          </span>
+          {screens.map((scr, idx) => (
+            <div key={scr.id} className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={idx === activeScreenIdx}
+                onClick={() => {
+                  setActiveScreenIdx(idx);
+                  setSelectedUid(scr.blocks[0]?.uid ?? null);
+                }}
+                className={`${idx === activeScreenIdx ? 'shell-btn-primary' : 'shell-btn-tonal'} px-3 py-1 text-xs`}
+              >
+                {scr.name} ({scr.blocks.length})
+              </button>
+              {screens.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteScreen(idx)}
+                  className="p-1 rounded-full hover:bg-red-500/20 text-red-400"
+                  aria-label={`Remove ${scr.name}`}
+                  title={`Remove ${scr.name}`}
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={handleAddScreen}
+            className="shell-btn-tonal px-2.5 py-1 text-xs inline-flex items-center gap-1"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" /> Add Screen
+          </button>
+        </div>
+
+        <label className="flex items-center gap-2 text-xs">
+          <span className="text-[11px] font-medium" style={{ color: 'var(--sh-text-muted)' }}>
+            Screen Transition:
+          </span>
+          <select
+            value={screenTransition}
+            onChange={(e) => setScreenTransition(e.target.value as TransitionId)}
+            aria-label="Screen-to-Screen Transition"
+            className="shell-input px-2.5 py-1 text-xs"
+          >
+            {TRANSITION_ORDER.map((id) => (
+              <option key={id} value={id}>
+                {TRANSITIONS[id].label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* 3-Column Builder Workspace */}
@@ -502,23 +540,26 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                   color: 'var(--sh-text)',
                   borderRadius: 'var(--sh-radius-nav)',
                 }}
-                className="w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:brightness-110 transition min-w-0"
+                className="w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:brightness-110 transition"
               >
                 <span className="truncate">{item.label}</span>
-                <Plus className="h-3.5 w-3.5 shrink-0 ml-1" style={{ color: 'var(--sh-primary)' }} aria-hidden="true" />
+                <Plus className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--sh-primary)' }} aria-hidden="true" />
               </button>
             ))}
           </div>
         </div>
 
-        {/* Center: Interactive 2-Column Multi-Screen Canvas Frame */}
-        <div className="lg:col-span-6 shell-card p-4 sm:p-5 flex flex-col items-center min-h-[580px] min-w-0">
-          <div className="mb-3 text-[11px] font-mono flex flex-wrap items-center justify-center gap-2" style={{ color: 'var(--sh-text-muted)' }}>
-            <span>{activeScreen.name}</span>
+        {/* Center: Interactive Canvas Frame */}
+        <div className="lg:col-span-6 shell-card p-5 flex flex-col items-center min-h-[580px]">
+          <div
+            className="mb-3 text-[11px] font-mono flex flex-wrap items-center justify-center gap-2"
+            style={{ color: 'var(--sh-text-muted)' }}
+          >
+            <span>{activeScreen?.name}</span>
             <span>·</span>
             <span>{viewport === 'mobile' ? 'Mobile Frame (390px)' : 'Desktop Frame (100%)'}</span>
             <span>·</span>
-            <span>{previewMode ? 'Live Interactive Mode' : 'Drag handles to reorder · 2-col grid'}</span>
+            <span>{previewMode ? 'Live Interactive Mode' : 'Drag handle to reorder · Click to inspect'}</span>
           </div>
 
           <div
@@ -527,33 +568,36 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
               border: '1px solid var(--sh-outline)',
               borderRadius: '28px',
             }}
-            className={`w-full p-3.5 sm:p-4 shadow-2xl transition-all overflow-hidden ${
+            className={`w-full p-4 shadow-2xl transition-all overflow-hidden ${
               viewport === 'mobile' ? 'max-w-[390px]' : 'max-w-full'
             }`}
           >
             <AnimatePresence mode="wait">
               <motion.div
-                key={activeScreen.id}
-                initial={screenTransition.initial}
-                animate={screenTransition.animate}
-                exit={screenTransition.exit}
-                transition={screenRecipe.framerSnappy}
-                className="grid grid-cols-2 gap-2.5"
+                key={activeScreen?.id}
+                initial={screenTr.initial}
+                animate={screenTr.animate}
+                exit={screenTr.exit}
+                transition={
+                  screenTr.forceLinear
+                    ? { type: 'tween', duration: 0.1 / speed, ease: 'linear' }
+                    : { type: 'spring', stiffness: 420 / (1 / speed) ** 2, damping: 32 / (1 / speed) }
+                }
+                className="grid grid-cols-2 gap-3"
               >
                 {blocks.length === 0 ? (
                   <div className="col-span-2 py-24 text-center space-y-2">
                     <div className="text-sm font-medium" style={{ color: 'var(--sh-text)' }}>
-                      {activeScreen.name} is empty
+                      Canvas is empty
                     </div>
                     <p className="text-xs" style={{ color: 'var(--sh-text-muted)' }}>
-                      Click any element on the left palette—or load a starter template above.
+                      Click any element on the left palette—or pick a Starter above—to assemble your UI/UX.
                     </p>
                   </div>
                 ) : (
                   blocks.map((block, idx) => {
                     const isSelected = !previewMode && block.uid === selectedUid;
                     const isHalf = block.layoutWidth === 'half';
-                    const isDragTarget = !previewMode && dragOverUid === block.uid && draggedUid !== block.uid;
                     const visual = LANGUAGES[block.visualId];
                     const motionLang = block.motionId === 'match' ? visual : LANGUAGES[block.motionId];
 
@@ -561,120 +605,108 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                       <div
                         key={block.uid}
                         draggable={!previewMode}
-                        onDragStart={(e) => {
-                          setDraggedUid(block.uid);
-                          e.dataTransfer.effectAllowed = 'move';
-                          e.dataTransfer.setData('text/plain', block.uid);
-                        }}
+                        onDragStart={() => setDragIdx(idx)}
                         onDragOver={(e) => {
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = 'move';
-                          if (dragOverUid !== block.uid) setDragOverUid(block.uid);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverUid === block.uid) setDragOverUid(null);
+                          if (!previewMode) {
+                            e.preventDefault();
+                            setDragOverIdx(idx);
+                          }
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
-                          const fromUid = draggedUid || e.dataTransfer.getData('text/plain');
-                          if (fromUid && fromUid !== block.uid) {
-                            mutateBlocks((prev) => reorderBlocks(prev, fromUid, block.uid));
+                          if (dragIdx !== null && dragIdx !== idx) {
+                            setBlocks((prev) => reorderBlocks(prev, dragIdx, idx));
                           }
-                          setDraggedUid(null);
-                          setDragOverUid(null);
+                          setDragIdx(null);
+                          setDragOverIdx(null);
                         }}
                         onDragEnd={() => {
-                          setDraggedUid(null);
-                          setDragOverUid(null);
+                          setDragIdx(null);
+                          setDragOverIdx(null);
                         }}
                         onClick={() => {
                           if (!previewMode) setSelectedUid(block.uid);
                         }}
                         style={
-                          isDragTarget
-                            ? {
-                                outline: '2px dashed var(--sh-primary)',
-                                background: 'rgba(168, 199, 250, 0.08)',
-                                borderRadius: '16px',
-                              }
-                            : isSelected
+                          isSelected
                             ? {
                                 outline: '2px solid var(--sh-primary)',
                                 background: 'var(--sh-surface-low)',
                                 borderRadius: '16px',
                               }
+                            : dragOverIdx === idx && dragIdx !== idx
+                            ? {
+                                outline: '2px dashed var(--sh-primary)',
+                                borderRadius: '16px',
+                              }
                             : undefined
                         }
-                        className={`${isHalf ? 'col-span-1' : 'col-span-2'} relative rounded-2xl transition-all min-w-0 ${
+                        className={`${isHalf ? 'col-span-1' : 'col-span-2'} relative rounded-2xl transition-all ${
                           previewMode ? '' : 'p-2 cursor-pointer hover:bg-white/[0.03]'
                         }`}
                       >
                         {!previewMode && (
                           <div
-                            className="flex items-center justify-between gap-1 mb-1.5 text-[10px] font-mono min-w-0"
+                            className="flex items-center justify-between gap-1.5 mb-1.5 text-[10px] font-mono"
                             style={{ color: 'var(--sh-text-muted)' }}
                           >
-                            <div className="flex items-center gap-1 min-w-0">
-                              <GripVertical
-                                className="h-3 w-3 shrink-0 cursor-grab opacity-60"
-                                aria-hidden="true"
-                              />
-                              <span className="truncate">
-                                {idx + 1}. {isHalf ? '[½] ' : ''}{visual.shortName}
-                              </span>
-                            </div>
+                            <span className="truncate inline-flex items-center gap-1">
+                              <GripVertical className="h-3 w-3 shrink-0 cursor-grab" aria-hidden="true" />
+                              {idx + 1}. {visual.shortName} + {motionLang.shortName}
+                            </span>
                             <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                               <button
                                 type="button"
                                 onClick={() =>
-                                  mutateBlocks((prev) =>
+                                  setBlocks((prev) =>
                                     updateBlock(prev, block.uid, {
                                       layoutWidth: isHalf ? 'full' : 'half',
                                     })
                                   )
                                 }
                                 className="p-0.5 rounded hover:bg-white/10"
-                                title={isHalf ? 'Switch to full width' : 'Switch to half width (2-col)'}
-                                aria-label={`Toggle width for ${block.label}`}
+                                style={{ color: isHalf ? 'var(--sh-primary)' : undefined }}
+                                title={isHalf ? 'Expand to full width' : 'Shrink to half width (2-col)'}
+                                aria-label={isHalf ? 'Full width' : 'Half width'}
                               >
                                 <Columns2 className="h-3 w-3" aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
-                                onClick={() => mutateBlocks((prev) => moveBlock(prev, block.uid, 'up'))}
+                                onClick={() => setBlocks((prev) => moveBlock(prev, block.uid, 'up'))}
                                 className="p-0.5 rounded hover:bg-white/10"
                                 title="Move up"
-                                aria-label={`Move ${block.label} up`}
+                                aria-label="Move block up"
                               >
                                 <ArrowUp className="h-3 w-3" aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
-                                onClick={() => mutateBlocks((prev) => moveBlock(prev, block.uid, 'down'))}
+                                onClick={() => setBlocks((prev) => moveBlock(prev, block.uid, 'down'))}
                                 className="p-0.5 rounded hover:bg-white/10"
                                 title="Move down"
-                                aria-label={`Move ${block.label} down`}
+                                aria-label="Move block down"
                               >
                                 <ArrowDown className="h-3 w-3" aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
-                                onClick={() => mutateBlocks((prev) => duplicateBlock(prev, block.uid))}
+                                onClick={() => setBlocks((prev) => duplicateBlock(prev, block.uid))}
                                 className="p-0.5 rounded hover:bg-white/10"
                                 title="Duplicate"
-                                aria-label={`Duplicate ${block.label}`}
+                                aria-label="Duplicate block"
                               >
                                 <Copy className="h-3 w-3" aria-hidden="true" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  mutateBlocks((prev) => removeBlock(prev, block.uid));
+                                  setBlocks((prev) => removeBlock(prev, block.uid));
                                   if (selectedUid === block.uid) setSelectedUid(null);
                                 }}
                                 className="p-0.5 rounded hover:bg-red-500/20 text-red-400"
                                 title="Remove"
-                                aria-label={`Remove ${block.label}`}
+                                aria-label="Remove block"
                               >
                                 <Trash2 className="h-3 w-3" aria-hidden="true" />
                               </button>
@@ -682,16 +714,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                           </div>
                         )}
 
-                        {!previewMode && !isHalf && (
-                          <span className="sr-only">{motionLang.shortName} {TRANSITIONS[block.transitionId].label}</span>
-                        )}
-
-                        <PlacedBlockView
-                          block={block}
-                          speed={speed}
-                          replayNonce={replayNonce}
-                          customSpring={customSpring}
-                        />
+                        <PlacedBlockView block={block} speed={speed} replayNonce={replayNonce} />
                       </div>
                     );
                   })
@@ -720,7 +743,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                   type="text"
                   value={selectedBlock.label}
                   onChange={(e) =>
-                    mutateBlocks((prev) => updateBlock(prev, selectedBlock.uid, { label: e.target.value }))
+                    setBlocks((prev) => updateBlock(prev, selectedBlock.uid, { label: e.target.value }))
                   }
                   className="shell-input w-full px-3 py-2 text-xs"
                 />
@@ -728,31 +751,26 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
 
               <div>
                 <span className="block text-[10px] uppercase tracking-wider mb-1" style={{ color: 'var(--sh-text-muted)' }}>
-                  Column Width
+                  Grid Span
                 </span>
-                <div className="shell-segmented grid grid-cols-2 gap-0.5" role="group" aria-label="Column Width">
-                  <button
-                    type="button"
-                    data-active={(selectedBlock.layoutWidth ?? 'full') === 'full'}
-                    aria-pressed={(selectedBlock.layoutWidth ?? 'full') === 'full'}
-                    onClick={() =>
-                      mutateBlocks((prev) => updateBlock(prev, selectedBlock.uid, { layoutWidth: 'full' }))
-                    }
-                    className="shell-segmented-item py-1 text-xs"
-                  >
-                    Full (1 col)
-                  </button>
-                  <button
-                    type="button"
-                    data-active={selectedBlock.layoutWidth === 'half'}
-                    aria-pressed={selectedBlock.layoutWidth === 'half'}
-                    onClick={() =>
-                      mutateBlocks((prev) => updateBlock(prev, selectedBlock.uid, { layoutWidth: 'half' }))
-                    }
-                    className="shell-segmented-item py-1 text-xs"
-                  >
-                    Half (2 col)
-                  </button>
+                <div className="shell-segmented grid grid-cols-2 gap-0.5" role="group" aria-label="Block width">
+                  {(['full', 'half'] as PlaygroundLayoutWidth[]).map((w) => {
+                    const active = (selectedBlock.layoutWidth ?? 'full') === w;
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        data-active={active}
+                        aria-pressed={active}
+                        onClick={() =>
+                          setBlocks((prev) => updateBlock(prev, selectedBlock.uid, { layoutWidth: w }))
+                        }
+                        className="shell-segmented-item py-1 text-xs"
+                      >
+                        {w === 'full' ? 'Full (1 Col)' : 'Half (2 Col)'}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -763,7 +781,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                 <select
                   value={selectedBlock.visualId}
                   onChange={(e) =>
-                    mutateBlocks((prev) =>
+                    setBlocks((prev) =>
                       updateBlock(prev, selectedBlock.uid, { visualId: e.target.value as LanguageId })
                     )
                   }
@@ -784,7 +802,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                 <select
                   value={selectedBlock.motionId}
                   onChange={(e) =>
-                    mutateBlocks((prev) =>
+                    setBlocks((prev) =>
                       updateBlock(prev, selectedBlock.uid, {
                         motionId: e.target.value as MotionOverrideId,
                       })
@@ -808,7 +826,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                 <select
                   value={selectedBlock.transitionId}
                   onChange={(e) => {
-                    mutateBlocks((prev) =>
+                    setBlocks((prev) =>
                       updateBlock(prev, selectedBlock.uid, {
                         transitionId: e.target.value as TransitionId,
                       })
@@ -827,7 +845,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
             </div>
           ) : (
             <div className="shell-card p-4 text-xs" style={{ color: 'var(--sh-text-muted)' }}>
-              Select any placed element on the canvas to customize its width, Visual Style, Motion Physics, and Transition independently.
+              Select any placed element on the canvas to customize its Visual Style, Motion Physics, Grid Span, and Transition independently.
             </div>
           )}
 
@@ -879,7 +897,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
             <button
               type="button"
               onClick={() => {
-                mutateBlocks((prev) =>
+                setBlocks((prev) =>
                   applyPresetToAll(prev, defaultVisual, defaultMotion, defaultTransition)
                 );
                 setReplayNonce((n) => n + 1);
@@ -892,10 +910,13 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
         </div>
       </div>
 
-      {/* Full-Screen Code Export Modal */}
+      {/* Export Screen Modal */}
       <AnimatePresence>
         {exportOpen && (
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Export Assembled Screen"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -903,25 +924,22 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
             className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
           >
             <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Export Assembled Screen"
               initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               onClick={(e) => e.stopPropagation()}
-              className="shell-card w-full max-w-3xl overflow-hidden shadow-2xl"
+              className="shell-card w-full max-w-2xl overflow-hidden shadow-2xl"
             >
               <div
-                className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2"
+                className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2"
                 style={{ borderBottom: '1px solid var(--sh-divider)' }}
               >
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-sm font-semibold" style={{ color: 'var(--sh-text)' }}>
-                    Export {activeScreen.name}
+                    Export {activeScreen?.name}
                   </span>
-                  <div className="shell-segmented flex flex-wrap gap-0.5" role="tablist" aria-label="Export format">
-                    {(['compose', 'swiftui', 'web', 'json'] as PlaygroundExportPlatform[]).map((fmt) => (
+                  <div className="shell-segmented flex gap-0.5" role="tablist" aria-label="Export format">
+                    {(['compose', 'swiftui', 'web', 'json'] as PlaygroundExportFormat[]).map((fmt) => (
                       <button
                         key={fmt}
                         type="button"
@@ -931,7 +949,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                         onClick={() => setExportFormat(fmt)}
                         className="shell-segmented-item px-2.5 py-0.5 text-xs font-mono"
                       >
-                        {EXPORT_META[fmt].label}
+                        {fmt.toUpperCase()}
                       </button>
                     ))}
                   </div>
@@ -943,21 +961,24 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                     className="shell-btn-tonal px-3 py-1.5 text-xs flex items-center gap-1"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    .{EXPORT_META[exportFormat].ext}
+                    .{EXPORT_EXT[exportFormat]}
                   </button>
                   <button
                     type="button"
                     onClick={handleCopyExport}
-                    aria-live="polite"
                     className="shell-btn-primary px-3.5 py-1.5 text-xs flex items-center gap-1"
                   >
-                    {copiedExport ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {copiedExport ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
                     {copiedExport ? 'Copied' : 'Copy'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setExportOpen(false)}
-                    aria-label="Close export dialog"
+                    aria-label="Close export modal"
                     className="p-1.5 rounded-full hover:bg-white/10"
                     style={{ color: 'var(--sh-text-muted)' }}
                   >
@@ -966,7 +987,7 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed, cus
                 </div>
               </div>
               <pre
-                className="p-4 max-h-[60vh] overflow-auto text-[11px] leading-relaxed font-mono"
+                className="p-4 max-h-[60vh] overflow-auto text-[11px] font-mono"
                 style={{ background: 'var(--sh-surface-lowest)', color: 'var(--sh-text)' }}
               >
                 <code>{exportText}</code>
