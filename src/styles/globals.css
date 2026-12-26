@@ -1,0 +1,209 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+}
+
+/* ==========================================================================
+   STRICT GOOGLE MATERIAL 3 EXPRESSIVE (M3E) SHELL — Solid Tonal Hierarchy
+   ========================================================================== */
+[data-shell='m3e'] {
+  --sh-bg: #111318;
+  --sh-surface-lowest: #0c0e13;
+  --sh-surface-low: #191c22;
+  --sh-surface: #1e2128;
+  --sh-surface-high: #282b33;
+  --sh-surface-highest: #333640;
+
+  --sh-primary: #a8c7fa;
+  --sh-on-primary: #062e6f;
+  --sh-primary-container: #284478;
+  --sh-on-primary-container: #d3e3fd;
+
+  --sh-secondary-container: #384764;
+  --sh-on-secondary-container: #d6e3ff;
+
+  --sh-text: #e3e6ee;
+  --sh-text-muted: #9aa2b4;
+  --sh-divider: rgba(227, 230, 238, 0.08);
+  --sh-outline: rgba(168, 199, 250, 0.22);
+
+  --sh-radius-card: 26px;
+  --sh-radius-inner: 18px;
+  --sh-radius-control: 9999px;
+  --sh-radius-nav: 9999px;
+  --sh-radius-input: 16px;
+  --sh-card-border: 1px solid transparent;
+  --sh-card-shadow: none;
+  --sh-font: 'Inter', 'Roboto', system-ui, sans-serif;
+  --sh-tracking: -0.01em;
+}
+
+/* ==========================================================================
+   STRICT APPLE HIG (macOS / iPadOS) SHELL — Crisp Hairlines & System Blue
+   ========================================================================== */
+[data-shell='apple'] {
+  --sh-bg: #161618;
+  --sh-surface-lowest: #111113;
+  --sh-surface-low: #1e1e21;
+  --sh-surface: #252528;
+  --sh-surface-high: #2e2e32;
+  --sh-surface-highest: #3a3a3f;
+
+  --sh-primary: #0a84ff;
+  --sh-on-primary: #ffffff;
+  --sh-primary-container: rgba(10, 132, 255, 0.2);
+  --sh-on-primary-container: #7ec0ff;
+
+  --sh-secondary-container: #3a3a3f;
+  --sh-on-secondary-container: #ffffff;
+
+  --sh-text: #f5f5f7;
+  --sh-text-muted: rgba(235, 235, 245, 0.62);
+  --sh-divider: rgba(255, 255, 255, 0.09);
+  --sh-outline: rgba(255, 255, 255, 0.14);
+
+  --sh-radius-card: 16px;
+  --sh-radius-inner: 12px;
+  --sh-radius-control: 10px;
+  --sh-radius-nav: 10px;
+  --sh-radius-input: 10px;
+  --sh-card-border: 1px solid rgba(255, 255, 255, 0.09);
+  --sh-card-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  --sh-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif;
+  --sh-tracking: -0.018em;
+}
+
+.shell-root {
+  background: var(--sh-bg);
+  color: var(--sh-text);
+  font-family: var(--sh-font);
+  letter-spacing: var(--sh-tracking);
+  overflow-x: hidden;
+}
+
+.shell-root button:focus-visible,
+.shell-root a:focus-visible,
+.shell-root select:focus-visible,
+.shell-root input:focus-visible {
+  outline: 2px solid var(--sh-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-root *,
+  .shell-root *::before,
+  .shell-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.shell-card {
+  background: var(--sh-surface-low);
+  border: var(--sh-card-border);
+  border-radius: var(--sh-radius-card);
+  box-shadow: var(--sh-card-shadow);
+}
+
+.shell-inner {
+  background: var(--sh-surface-lowest);
+  border: 1px solid var(--sh-divider);
+  border-radius: var(--sh-radius-inner);
+}
+
+.shell-btn-primary {
+  background: var(--sh-primary);
+  color: var(--sh-on-primary);
+  border-radius: var(--sh-radius-control);
+  font-weight: 600;
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), filter 160ms ease, border-radius 160ms ease;
+}
+.shell-btn-primary:hover {
+  filter: brightness(1.06);
+}
+[data-shell='m3e'] .shell-btn-primary:active {
+  transform: scale(0.96);
+  border-radius: 14px;
+}
+[data-shell='apple'] .shell-btn-primary:active {
+  transform: scale(0.97);
+}
+
+.shell-btn-tonal {
+  background: var(--sh-surface-high);
+  color: var(--sh-text);
+  border: 1px solid var(--sh-divider);
+  border-radius: var(--sh-radius-control);
+  font-weight: 500;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.shell-btn-tonal:hover {
+  background: var(--sh-surface-highest);
+}
+.shell-btn-tonal-active {
+  background: var(--sh-secondary-container);
+  color: var(--sh-on-secondary-container);
+  border: 1px solid var(--sh-outline);
+  border-radius: var(--sh-radius-control);
+  font-weight: 600;
+}
+
+.shell-input {
+  background: var(--sh-surface-high);
+  color: var(--sh-text);
+  border: 1px solid var(--sh-divider);
+  border-radius: var(--sh-radius-input);
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.shell-input:focus {
+  outline: none;
+  border-color: var(--sh-primary);
+}
+
+.shell-segmented {
+  background: var(--sh-surface);
+  border: 1px solid var(--sh-divider);
+  border-radius: var(--sh-radius-control);
+  padding: 3px;
+}
+
+.shell-segmented-item {
+  border-radius: calc(var(--sh-radius-control) - 2px);
+  color: var(--sh-text-muted);
+  transition: background 160ms ease, color 160ms ease;
+}
+.shell-segmented-item[data-active='true'] {
+  background: var(--sh-secondary-container);
+  color: var(--sh-on-secondary-container);
+  font-weight: 600;
+}
+[data-shell='apple'] .shell-segmented-item[data-active='true'] {
+  background: #48484c;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
