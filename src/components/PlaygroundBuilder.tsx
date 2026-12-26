@@ -572,17 +572,13 @@ export const PlaygroundBuilder: React.FC<PlaygroundBuilderProps> = ({ speed }) =
               viewport === 'mobile' ? 'max-w-[390px]' : 'max-w-full'
             }`}
           >
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeScreen?.id}
                 initial={screenTr.initial}
                 animate={screenTr.animate}
                 exit={screenTr.exit}
-                transition={
-                  screenTr.forceLinear
-                    ? { type: 'tween', duration: 0.1 / speed, ease: 'linear' }
-                    : { type: 'spring', stiffness: 420 / (1 / speed) ** 2, damping: 32 / (1 / speed) }
-                }
+                transition={{ type: 'tween', duration: 0.16 / speed, ease: [0.2, 0, 0, 1] }}
                 className="grid grid-cols-2 gap-3"
               >
                 {blocks.length === 0 ? (
