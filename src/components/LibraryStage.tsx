@@ -92,7 +92,7 @@ const RecipeControls: React.FC<{
             onChange={(e) => onChange({ ...state, motionId: e.target.value as MotionOverrideId })}
             className="shell-input w-full px-3 py-2 text-xs"
           >
-            <option value="match">Match Visual ({LANGUAGES[state.visualId].shortName})</option>
+            <option value="match">Match Visual</option>
             {LANGUAGE_ORDER.map((id) => (
               <option key={id} value={id}>
                 {LANGUAGES[id].shortName} Physics

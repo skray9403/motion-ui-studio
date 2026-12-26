@@ -122,7 +122,7 @@ export const SwipeRowDemo: React.FC<MotionDemoProps> = ({ recipe, triggerNonce }
     <div className="w-full max-w-xs space-y-2">
       <div
         style={{ borderRadius: tokens.radius }}
-        className="relative overflow-hidden bg-[#1d3a2c] border border-[#2d6148]"
+        className="relative overflow-hidden bg-[#1d3a2c]"
       >
         <div className="absolute inset-y-0 left-3 flex items-center gap-1.5 text-xs font-semibold text-[#6ee7b7]">
           <Archive className="h-4 w-4" /> Archive
