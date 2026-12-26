@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { MotionConfig } from 'framer-motion';
-import type { SpeedFactor } from './types/designSystem';
+import type { CustomSpringOverride, SpeedFactor } from './types/designSystem';
 import { CATALOG_ITEMS } from './data/catalog';
 import { TopBar, type AppMode, type ShellDesign } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -14,6 +14,8 @@ export const App: React.FC = () => {
   const [speed, setSpeed] = useState<SpeedFactor>(1);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(CATALOG_ITEMS[0].id);
+  const [customSpringA, setCustomSpringA] = useState<CustomSpringOverride | undefined>(undefined);
+  const [customSpringB, setCustomSpringB] = useState<CustomSpringOverride | undefined>(undefined);
 
   // Default Compare Pair: Material 3 Expressive vs Apple HIG
   const [recipeA, setRecipeA] = useState<RecipeState>({
@@ -69,10 +71,14 @@ export const App: React.FC = () => {
                 recipeB={recipeB}
                 onChangeA={setRecipeA}
                 onChangeB={setRecipeB}
+                customSpringA={customSpringA}
+                customSpringB={customSpringB}
+                onCustomSpringChangeA={setCustomSpringA}
+                onCustomSpringChangeB={setCustomSpringB}
               />
             </div>
           ) : (
-            <PlaygroundBuilder speed={speed} />
+            <PlaygroundBuilder speed={speed} customSpring={customSpringA} />
           )}
         </main>
       </div>

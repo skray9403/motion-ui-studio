@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Play, RotateCcw, Sparkles } from 'lucide-react';
 import type {
   CatalogItem,
+  CustomSpringOverride,
   LanguageId,
   MotionOverrideId,
   SpeedFactor,
@@ -27,6 +28,10 @@ interface LibraryStageProps {
   recipeB: RecipeState;
   onChangeA: (next: RecipeState) => void;
   onChangeB: (next: RecipeState) => void;
+  customSpringA?: CustomSpringOverride;
+  customSpringB?: CustomSpringOverride;
+  onCustomSpringChangeA?: (next: CustomSpringOverride | undefined) => void;
+  onCustomSpringChangeB?: (next: CustomSpringOverride | undefined) => void;
 }
 
 const RecipeControls: React.FC<{
@@ -133,19 +138,37 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
   recipeB,
   onChangeA,
   onChangeB,
+  customSpringA,
+  customSpringB,
+  onCustomSpringChangeA,
+  onCustomSpringChangeB,
 }) => {
   const [triggerNonce, setTriggerNonce] = useState(0);
   const [transitionNonce, setTransitionNonce] = useState(0);
 
-  const resolvedA = resolveRecipe(recipeA.visualId, recipeA.motionId, recipeA.transitionId, speed);
-  const resolvedB = resolveRecipe(recipeB.visualId, recipeB.motionId, recipeB.transitionId, speed);
+  const resolvedA = resolveRecipe(
+    recipeA.visualId,
+    recipeA.motionId,
+    recipeA.transitionId,
+    speed,
+    customSpringA
+  );
+  const resolvedB = resolveRecipe(
+    recipeB.visualId,
+    recipeB.motionId,
+    recipeB.transitionId,
+    speed,
+    customSpringB
+  );
 
   const renderPane = (
     paneId: string,
     title: string | undefined,
     state: RecipeState,
     resolved: ReturnType<typeof resolveRecipe>,
-    onChange: (next: RecipeState) => void
+    onChange: (next: RecipeState) => void,
+    customSpring: CustomSpringOverride | undefined,
+    onCustomSpringChange: ((next: CustomSpringOverride | undefined) => void) | undefined
   ) => (
     <div className="shell-card p-5 flex flex-col gap-4">
       <RecipeControls label={title} state={state} onChange={onChange} />
@@ -160,7 +183,14 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
         />
       </div>
 
-      <CurveVisualizer recipe={resolved} role={item.motionRole} compact={compareMode} />
+      <CurveVisualizer
+        recipe={resolved}
+        role={item.motionRole}
+        compact={compareMode}
+        customSpring={customSpring}
+        onCustomSpringChange={onCustomSpringChange ? (next) => onCustomSpringChange(next) : undefined}
+        onResetCustomSpring={onCustomSpringChange ? () => onCustomSpringChange(undefined) : undefined}
+      />
     </div>
   );
 
@@ -210,8 +240,25 @@ export const LibraryStage: React.FC<LibraryStageProps> = ({
 
       {/* Single or Side-by-Side Stage */}
       <div className={compareMode ? 'grid grid-cols-1 xl:grid-cols-2 gap-4' : 'grid grid-cols-1 gap-4'}>
-        {renderPane('pane-a', compareMode ? 'Recipe A (Left)' : undefined, recipeA, resolvedA, onChangeA)}
-        {compareMode && renderPane('pane-b', 'Recipe B (Right)', recipeB, resolvedB, onChangeB)}
+        {renderPane(
+          'pane-a',
+          compareMode ? 'Recipe A (Left)' : undefined,
+          recipeA,
+          resolvedA,
+          onChangeA,
+          customSpringA,
+          onCustomSpringChangeA
+        )}
+        {compareMode &&
+          renderPane(
+            'pane-b',
+            'Recipe B (Right)',
+            recipeB,
+            resolvedB,
+            onChangeB,
+            customSpringB,
+            onCustomSpringChangeB
+          )}
       </div>
 
       {/* Multi-Platform Code Export */}

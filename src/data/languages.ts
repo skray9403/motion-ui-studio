@@ -1,5 +1,6 @@
 import type { Transition } from 'framer-motion';
 import type {
+  CustomSpringOverride,
   DesignLanguage,
   LanguageId,
   MotionOverrideId,
@@ -515,19 +516,31 @@ export function resolveRecipe(
   visualId: LanguageId,
   motionId: MotionOverrideId,
   transitionId: TransitionId,
-  speed: SpeedFactor
+  speed: SpeedFactor,
+  customSpring?: CustomSpringOverride
 ): ResolvedRecipe {
   const visual = LANGUAGES[visualId];
   const motion = motionId === 'match' ? visual : LANGUAGES[motionId];
   const transition = TRANSITIONS[transitionId];
+
+  const customSpec: MotionSpec | undefined = customSpring
+    ? {
+        type: 'spring',
+        stiffness: customSpring.stiffness,
+        damping: customSpring.damping,
+        mass: customSpring.mass,
+        label: `Custom Spring (k=${customSpring.stiffness}, c=${customSpring.damping}, m=${customSpring.mass.toFixed(1)})`,
+      }
+    : undefined;
 
   return {
     visual,
     motion,
     transition,
     speed,
-    framerSnappy: toFramerTransition(motion.physics.snappy, speed),
-    framerGentle: toFramerTransition(motion.physics.gentle, speed),
-    framerEffect: toFramerTransition(motion.physics.effect, speed),
+    customSpring,
+    framerSnappy: toFramerTransition(customSpec ?? motion.physics.snappy, speed),
+    framerGentle: toFramerTransition(customSpec ?? motion.physics.gentle, speed),
+    framerEffect: toFramerTransition(customSpec ?? motion.physics.effect, speed),
   };
 }

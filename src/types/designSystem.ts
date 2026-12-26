@@ -101,11 +101,20 @@ export interface TransitionPreset {
   forceLinear?: boolean;
 }
 
+export interface CustomSpringOverride {
+  stiffness: number;
+  damping: number;
+  mass: number;
+}
+
+export type DampingRegime = 'underdamped' | 'critically damped' | 'overdamped';
+
 export interface ResolvedRecipe {
   visual: DesignLanguage;
   motion: DesignLanguage;
   transition: TransitionPreset;
   speed: SpeedFactor;
+  customSpring?: CustomSpringOverride;
   framerSnappy: Transition;
   framerGentle: Transition;
   framerEffect: Transition;
@@ -114,6 +123,7 @@ export interface ResolvedRecipe {
 export interface CurvePoint {
   t: number; // ms
   value: number; // 0 -> 1 (may overshoot > 1)
+  velocity: number; // units per second
 }
 
 export interface LibraryLink {
@@ -154,4 +164,11 @@ export interface PlaygroundBlock {
   visualId: LanguageId;
   motionId: MotionOverrideId;
   transitionId: TransitionId;
+  layoutWidth?: 'full' | 'half';
+}
+
+export interface PlaygroundScreen {
+  id: string;
+  name: string;
+  blocks: PlaygroundBlock[];
 }
